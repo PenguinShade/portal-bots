@@ -232,7 +232,13 @@ window.View = function (canvas) {
 		for (let i = 0; i < 6; i++) { const m = basic({ color: '#fff', transparent: true, depthWrite: false }), q = new T.Mesh(beamGeo, m); q.visible = false; q.renderOrder = 6; scene.add(q); items.tracers.push({ q, m, t: 0 }); }
 		for (const k in doors) scene.add(doors[k].g);
 		scene.add(bits); live.length = 0;
-		temp.push(...mats.slice(mark));
+		temp.push(...mats.slice(mark)); warm(cams[0]);
+	}
+	function warm(c) { // draw everything once into a dot, so the first beam or portal of a room doesn't make the game stutter
+		const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); bits.count = 1; bits.setMatrixAt(0, m4.makeScale(0, 0, 0));
+		c.fov = 90; c.aspect = 1; c.updateProjectionMatrix(); setCam(c, m4.makeTranslation(S.W / 2, S.H / 2, S.D + Math.max(S.W, S.H))); scene.updateMatrixWorld(true);
+		R.setScissorTest(true); R.setViewport(0, 0, 1, 1); R.setScissor(0, 0, 1, 1); R.clippingPlanes = [NEVER]; R.render(scene, c); R.setScissorTest(false);
+		for (const o of hidden) o.visible = false; bits.count = 0;
 	}
 
 	/* ---------- confetti, sparks and splashes ---------- */

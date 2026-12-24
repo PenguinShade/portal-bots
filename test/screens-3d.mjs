@@ -103,6 +103,14 @@ async function onALaptop(name) {
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
 	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'A picks one');
 	await press(START); say(await at(page, 'pause'), 'Start pauses'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
+	if (!slow) {
+		const paced = await page.evaluate(() => { // how sharp the picture ends up when the time between pictures is what f says
+			const g = __game3d, run = (n, f) => { for (let i = 0; i < n; i++) g.pace(f(g.view.scale)); return [g.view.scale, g.view.deep]; };
+			return { start: run(3000, () => 16.7), slowScreen: run(900, () => 33.3), normal: run(200, () => 16.7), slowComputer: run(900, s => 14 + 20 * s * s), after: run(9000, () => 16.7) };
+		});
+		say(paced.slowScreen.join() === '1,3', 'a screen that shows 30 pictures a second keeps a sharp picture', JSON.stringify(paced));
+		say(paced.slowComputer[0] < .8 && paced.slowComputer[0] >= .5, 'a slow computer draws fewer pixels', JSON.stringify(paced)); say(paced.after.join() === '1,3', 'and goes back to sharp when it can', JSON.stringify(paced));
+	}
 	await pads(0); say(await at(page, 'pause') && await page.locator('#ptitle').textContent() === 'Controller lost', 'losing a controller pauses');
 	await t.end();
 }

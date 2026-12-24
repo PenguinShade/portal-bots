@@ -108,3 +108,5 @@ The two halves of the mark in the middle of the screen light up when that portal
 `node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, and checks that walking, jumping and portals alone can't skip the puzzles.
 
 `npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
+
+`npm run test:speed` times how long each 3D room takes to draw at 4K on your graphics card, with portals open. A screen that shows 60 pictures a second leaves 16.7 ms for each.

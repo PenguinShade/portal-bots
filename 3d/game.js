@@ -81,12 +81,13 @@ function layout() {
 }
 function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(innerWidth, innerHeight, dpr * view.scale); layout(); }
 addEventListener('resize', () => { resize(); draw(0); });
+const write = (e, t) => { if (e.textContent !== t) e.textContent = t; }; // setting the same words again would make the browser lay the page out again on every picture
 function hud() {
-	const def = SETS[mode][room]; $('where').textContent = `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : ''); $('count').textContent = `★ ${S.got} / ${S.stars.length}`; $('hint').textContent = def.hint;
+	const def = SETS[mode][room]; write($('where'), `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : '')); write($('count'), `★ ${S.got} / ${S.stars.length}`); write($('hint'), def.hint);
 	S.players.forEach((p, i) => {
 		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
-		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; if (s.textContent !== t) s.textContent = t; }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = S.boxes.length ? '' : 'none'; $('tgrab').textContent = full ? 'Drop' : 'Box'; $('tgrab').classList.toggle('near', full || S.boxes.length > 0 && !!S.near(p)); }
+		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = S.boxes.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : 'Box'); $('tgrab').classList.toggle('near', full || S.boxes.length > 0 && !!S.near(p)); }
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT);
 	});
 }
@@ -177,7 +178,7 @@ $('rpicks').addEventListener('click', e => { const b = e.target.closest('.choice
 function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu(); } else load(room + 1); }
 
 /* ---------- every frame ---------- */
-let was = 0, slow = 0, quick = 0, fovs = [0, 0], shown = -1;
+let was = 0, fovs = [0, 0], shown = -1;
 function tick(dt) {
 	time += dt; const inp = readAll(dt);
 	if (ui.music) { toggleMusic(); if (screen === 'pause') drawRows(); }
@@ -219,13 +220,20 @@ function draw(dt) {
 	const f = frames(); S.players.forEach((p, i) => { const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
 	view.draw(f, H); hud();
 }
-function pace(ms) { // keep it smooth: fewer pixels first, then fewer portals inside portals
-	if (document.hidden || ms > 200) return; if (ms > 21) { slow++; quick = 0; } else { quick++; slow = Math.max(0, slow - .5); }
-	if (slow > 40) { slow = 0; if (view.scale > .55) { view.scale = Math.max(.5, view.scale * .82); resize(); } else if (view.deep > 1) view.deep--; }
-	if (quick > 1200) { quick = 0; if (view.deep < 3) view.deep++; else if (view.scale < 1) { view.scale = Math.min(1, view.scale * 1.1); resize(); } }
+const steady = { gaps: [], good: 0, beat: 0, helps: false, trial: null }; // beat: the time between pictures on a screen slower than 60 a second, such as a wireless HDMI box at 30
+const sharp = (scale, deep) => { view.deep = deep; if (view.scale !== scale) { view.scale = scale; resize(); } };
+function pace(ms) { // keep it smooth: fewer pixels first, then fewer portals inside portals. A short look at the plainest picture tells a slow computer from a slow screen, where a plainer picture gains nothing
+	const q = steady; if (document.hidden || ms > 200) return; q.gaps.push(ms); if (q.gaps.length < (q.trial ? 15 : 45)) return;
+	const mid = q.gaps.slice(3).sort((a, b) => a - b)[(q.gaps.length - 3) >> 1], { scale, deep } = view; q.gaps = [];
+	if (q.trial) { const t = q.trial; q.trial = null; q.helps = mid < t.mid * .85; if (!q.helps) { q.beat = t.mid; sharp(t.scale, t.deep); return; } q.beat = 0; sharp(Math.max(.5, t.scale * .82), t.deep); return; }
+	if (mid < q.beat * .8) q.beat = 0;
+	if (mid > Math.max(21, q.beat * 1.25)) {
+		q.good = 0; if (scale <= .5 && deep <= 1) return;
+		if (!q.helps) { q.trial = { mid, scale, deep }; sharp(Math.min(scale, .5), 1); } else if (scale > .55) sharp(Math.max(.5, scale * .82), deep); else sharp(scale, deep - 1);
+	} else if (++q.good > 26) { q.good = 0; if (deep < 3) sharp(scale, deep + 1); else if (scale < 1) sharp(Math.min(1, scale * 1.1), deep); else q.helps = false; }
 }
 function frame(now) { const ms = now - was, dt = Math.min(.05, ms / 1000 || .016); was = now; pace(ms); tick(dt); draw(dt); if ($('loading')) $('loading').remove(); requestAnimationFrame(frame); }
 fetch('../version.json', { cache: 'no-cache' }).then(r => r.json()).then(q => { if (q.pushedAt) $('stamp').textContent = 'Updated ' + new Date(q.pushedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }); }).catch(() => {}); // "Not pushed" stays when there is no time
 makeDemo(); resize(); show('menu'); drawMenu(); requestAnimationFrame(frame);
-window.__game3d = { get S() { return S; }, get screen() { return screen; }, view, set, load(m, i) { mode = m; load(i); }, tick, draw, frames };
+window.__game3d = { get S() { return S; }, get screen() { return screen; }, view, set, load(m, i) { mode = m; load(i); }, tick, draw, frames, pace };
 })();
