@@ -45,7 +45,7 @@ window.View = function (canvas) {
 	const rounded = (w, h, d, r) => { const s = new T.Shape(), x = w / 2 - r * .35, y = h / 2 - r * .35, q = r; s.moveTo(-x + q, -y); s.lineTo(x - q, -y); s.quadraticCurveTo(x, -y, x, -y + q); s.lineTo(x, y - q); s.quadraticCurveTo(x, y, x - q, y); s.lineTo(-x + q, y); s.quadraticCurveTo(-x, y, -x, y - q); s.lineTo(-x, -y + q); s.quadraticCurveTo(-x, -y, -x + q, -y); const b = r * .35, g = new T.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 4, curveSegments: 7 }); g.translate(0, 0, -(d - 2 * b) / 2); return g; };
 	const starShape = (r, depth) => { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? r * .47 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: r * .1, bevelThickness: r * .1, bevelSegments: 2 }); g.translate(0, 0, -depth / 2); return g; };
 	const cyl = new T.CylinderGeometry(1, 1, 1, 20), ball = new T.SphereGeometry(1, 18, 12), cube = new T.BoxGeometry(1, 1, 1), plane = new T.PlaneGeometry(1, 1), beamGeo = new T.CylinderGeometry(1, 1, 1, 10, 1, true); beamGeo.rotateX(Math.PI / 2); beamGeo.translate(0, 0, .5);
-	const bodyGeo = rounded(.64, 1.02, .52, .22), starGeo = starShape(.26, .07), bigStar = starShape(.34, .1), smile = new T.TorusGeometry(.1, .018, 6, 14, Math.PI - .6); smile.rotateZ(Math.PI + .3);
+	const bodyGeo = rounded(.64, .78, .52, .22), starGeo = starShape(.26, .07), bigStar = starShape(.34, .1), smile = new T.TorusGeometry(.1, .018, 6, 14, Math.PI - .6); smile.rotateZ(Math.PI + .3);
 	const mesh = (g, m, x, y, z, sx, sy, sz) => { const q = new T.Mesh(g, m); q.position.set(x || 0, y || 0, z || 0); if (sx != null) q.scale.set(sx, sy == null ? sx : sy, sz == null ? sx : sz); return q; };
 	const flat = c => toon({ color: c }), glow = c => basic({ color: c });
 	const mDark = flat('#39415a'), mGrey = flat('#8d97ad'), mWhite = flat('#ffffff'), mBlack = flat('#20242f'), mAnt = glow('#ff922b');
@@ -138,16 +138,31 @@ window.View = function (canvas) {
 	let scene, S = null, items = {}, first = [];
 	const sun = new T.HemisphereLight('#ffffff', '#a9b0d0', 2.9), key = new T.DirectionalLight('#fff3d6', 1.5); key.position.set(.4, 1, .55);
 
+	const THIGH = .27, SHIN = .29, footGeo = rounded(.22, .17, .34, .08);
 	function robot(skin, keys) {
 		const g = new T.Group(), body = new T.Group(), main = flat(skin[0]), trim = flat(skin[1]);
-		body.add(mesh(bodyGeo, main, 0, .08, 0)); body.add(mesh(cyl, mGrey, 0, .68, 0, .018, .16, .018)); body.add(mesh(ball, mAnt, 0, .79, 0, .06));
+		body.add(mesh(bodyGeo, main, 0, .2, 0)); const mast = new T.Group(); mast.position.y = .56; mast.add(mesh(cyl, mGrey, 0, .1, 0, .018, .2, .018), mesh(ball, mAnt, 0, .22, 0, .06)); body.add(mast);
 		const face = new T.Group(), pupils = new T.Group();
-		for (const s of [-1, 1]) { face.add(mesh(ball, mWhite, s * .14, .25, -.23, .125, .125, .06)); pupils.add(mesh(ball, mBlack, s * .14, .25, -.28, .055, .055, .025)); body.add(mesh(ball, trim, s * .37, -.02, 0, .085, .13, .1)); }
-		const mouth = mesh(smile, mBlack, 0, .08, -.262); face.add(mouth, pupils); body.add(face);
-		const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, -.08, .07, .3, .07)); gun.children[0].rotation.x = Math.PI / 2; const tip = glow(COL[keys[0]]); const t = mesh(cyl, tip, 0, 0, -.24, .075, .04, .075); t.rotation.x = Math.PI / 2; gun.add(t); gun.position.set(.42, -.02, -.16); body.add(gun);
-		const feet = [-1, 1].map(s => { const f = mesh(rounded(.22, .2, .32, .09), trim, s * .16, -.7, -.03); g.add(f); return f; });
-		const legs = [-1, 1].map(s => { const f = mesh(cyl, mDark, s * .16, -.53, 0, .05, .3, .05); g.add(f); return f; });
-		g.add(body); return { g, body, face, pupils, feet, legs, tip, gun };
+		for (const s of [-1, 1]) { face.add(mesh(ball, mWhite, s * .14, .32, -.23, .125, .125, .06)); pupils.add(mesh(ball, mBlack, s * .14, .32, -.28, .055, .055, .025)); body.add(mesh(ball, trim, s * .37, .1, 0, .085, .13, .1)); }
+		const mouth = mesh(smile, mBlack, 0, .15, -.262); face.add(mouth, pupils); body.add(face);
+		const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, -.08, .07, .3, .07)); gun.children[0].rotation.x = Math.PI / 2; const tip = glow(COL[keys[0]]); const t = mesh(cyl, tip, 0, 0, -.24, .075, .04, .075); t.rotation.x = Math.PI / 2; gun.add(t); gun.position.set(.42, .08, -.16); body.add(gun); const arms = body.children.filter(q => q.material === trim);
+		const legs = [-1, 1].map(s => { const q = { s, foot: mesh(footGeo, trim), knee: mesh(ball, trim, 0, 0, 0, .085), thigh: mesh(cyl, mDark), shin: mesh(cyl, mDark) }; g.add(q.foot, q.knee, q.thigh, q.shin); return q; });
+		g.add(body); return { g, body, face, pupils, legs, tip, gun, arms, mast, low: 0 };
+	}
+	const UP = new T.Vector3(0, 1, 0), bone = (m, a, b, r) => { const d = V.sub(b, a), l = V.len(d); m.position.set(...V.add(a, V.mul(d, .5))); m.quaternion.setFromUnitVectors(UP, v3.set(...V.mul(d, 1 / l))); m.scale.set(r, l, r); };
+	function pose(q, p, dt) { // the legs bend at the knee: the feet stay on the floor while the hips come down between them
+		q.low += ((p.low ? 1 : 0) - q.low) * Math.min(1, dt * 11); const k = q.low, w = p.walk * 2.6, air = !p.ground, go = air ? 0 : Math.min(1, Math.hypot(p.v[0], p.v[2]) / 3), to = (a, b) => a + (b - a) * k;
+		q.g.position.set(p.p[0], p.p[1] - p.h[1] + PB.BODY[1], p.p[2]); q.g.quaternion.setFromAxisAngle(UP, p.yaw);
+		const drop = to(0, .475) - go * Math.abs(Math.sin(w)) * to(.05, .02), back = to(0, .07);
+		q.body.position.set(0, -drop, back); q.body.rotation.x = V.clamp(p.pitch * .25, -.3, .3) * (1 - k * .5) - go * .06 - k * .16; q.body.rotation.z = Math.sin(w) * .05 * go; q.mast.rotation.x = k * 1.25;
+		for (const l of q.legs) {
+			const a = w + (l.s > 0 ? Math.PI : 0), x = l.s * to(.16, .27), z = to(-.02, .03) - Math.cos(a) * to(.22, .13) * go + (air ? .06 : 0), y = -.715 + Math.max(0, Math.sin(a)) * to(.15, .07) * go;
+			l.foot.position.set(x, y, z - .04); l.foot.rotation.set(air ? -.45 : 0, -l.s * to(.05, .55), 0);
+			const hip = [l.s * to(.16, .23), -.13 - drop, back - k * .1], ankle = [x, y + .07, z], line = V.sub(ankle, hip), d = V.clamp(V.len(line), .06, THIGH + SHIN - .002), dir = V.norm(line), at = V.clamp((THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d), -THIGH, THIGH);
+			const want = [l.s * to(.12, .95), to(0, .45), to(-1, -.95)], out = V.norm(V.sub(want, V.mul(dir, V.dot(want, dir)))), knee = V.add(V.add(hip, V.mul(dir, at)), V.mul(out, Math.sqrt(Math.max(0, THIGH * THIGH - at * at))));
+			l.knee.position.set(...knee); bone(l.thigh, hip, knee, .062); bone(l.shin, knee, ankle, .052);
+		}
+		q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8 + k * .16; q.gun.position.y = .08 + k * .13; for (const m of q.arms) m.position.y = .1 + k * .13;
 	}
 	const twin = q => { const c = q.clone(); c.matrixAutoUpdate = false; c.visible = false; return c; };
 
@@ -269,12 +284,7 @@ window.View = function (canvas) {
 			m4.makeBasis(FLAT.x.set(...P.r), FLAT.y.set(...P.up), FLAT.z.set(...P.n)); d.g.quaternion.setFromRotationMatrix(m4); d.g.position.set(...V.add(P.c, V.mul(P.n, .01))); d.g.scale.setScalar(Math.max(.01, s * pop));
 			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
 		}
-		S.players.forEach((p, i) => {
-			const q = items.bots[i], sp = Math.hypot(p.v[0], p.v[2]), w = p.walk * 2.6, air = !p.ground; q.low = (q.low || 0) + ((p.low ? 1 : 0) - (q.low || 0)) * Math.min(1, dt * 14); q.g.scale.y = 1 - q.low * (1 - PB.LOW[1] / PB.BODY[1]); q.g.position.set(p.p[0], p.p[1] - p.h[1] + PB.BODY[1] * q.g.scale.y, p.p[2]); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), p.yaw);
-			const lift = air ? 0 : Math.min(1, sp / 3); q.body.position.y = lift * Math.abs(Math.sin(w)) * .05; q.body.rotation.x = V.clamp(p.pitch * .25, -.3, .3) - lift * .06; q.body.rotation.z = Math.sin(w) * .05 * lift;
-			q.feet.forEach((f, n) => { const a = w + n * Math.PI; f.position.z = -.03 - Math.cos(a) * .2 * lift; f.position.y = -.7 + Math.max(0, Math.sin(a)) * .13 * lift - (air ? .03 : 0); f.rotation.x = air ? .5 : 0; q.legs[n].position.z = f.position.z * .5; });
-			q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8;
-		});
+		S.players.forEach((p, i) => pose(items.bots[i], p, dt));
 		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); });
 		S.gates.forEach((g, i) => { const { q, size, long } = items.gates[i], left = Math.max(.001, 1 - g.open), s = size.slice(), c = V.mul(V.add(g.a, g.b), .5); s[long] *= left; c[long] = g.a[long] + s[long] / 2; if (g.axis === 1) c[1] -= .01; q.visible = g.open < .99; q.position.set(...c); q.scale.set(...s); });
 		S.buttons.forEach((b, i) => { const q = items.buttons[i]; q.top.position.y += ((b.down ? .055 : .11) - q.top.position.y) * Math.min(1, dt * 20); q.m.emissive.set(b.down ? CH[b.ch] : '#000'); q.m.emissiveIntensity = .5; });
