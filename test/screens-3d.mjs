@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { chromium, devices } from 'playwright';
 
 const ROOT = new URL('../', import.meta.url).pathname, OUT = ROOT + 'gallery/';
-const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/json' };
+const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/json', mp3: 'audio/mpeg' };
 const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
 const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
 const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -40,7 +40,7 @@ async function onAPhone(name) {
 	const controls = ['#tjump', '#tone', '#ttwo', '#tduck', '#tgrab', '#tpause', '#stick'];
 	for (const id of controls) { const b = await page.locator(id).boundingBox(); say(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= view.width && b.y + b.height <= view.height, id + ' is on the screen'); }
 	for (const [i, a] of controls.entries()) for (const b of [...controls.slice(i + 1), '#stamp']) if (await overlap(page, a, b, true)) say(false, a + ' and ' + b + ' overlap');
-	await shot('2-room-4');
+	await shot('2-room-4'); await hears(t, ['#where', '#count', '#fuse', '.news', '#stamp', ...controls], '2-room-4-narrator');
 
 	const before = await robot(page);
 	await touch.drag(view.width * .2, view.height * .75, 0, -60, 1300);
@@ -73,7 +73,7 @@ async function onAPhone(name) {
 	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu');
 
 	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
-	await shot('4-won');
+	await shot('4-won'); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#fs', '#stamp'], '4-won-narrator');
 	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
 	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
 	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
@@ -105,13 +105,14 @@ async function onALaptop(name) {
 	say(after[1].z > before[1].z + .5 && Math.abs(after[0].z - before[0].z) < .1, 'the second controller moves only the second robot');
 	await page.evaluate(() => { pads[0].axes[2] = 1; }); await page.waitForFunction(yaw => Math.abs(__game3d.S.players[0].yaw - yaw) > .3, before[0].yaw, { timeout: 15000 }).catch(() => {}); await page.evaluate(() => { pads[0].axes[2] = 0; });
 	say(Math.abs((await robot(page, 0)).yaw - before[0].yaw) > .2, 'the first controller turns the first robot');
-	await shot('3-split-screen');
-	await win(page); await shot('4-won');
+	await page.evaluate(() => { MISS.hush(); MISS.say('first', true); }); say(await until(page, () => SND.talking && MISS.now.heard), 'the narrator speaks out loud');
+	await shot('3-split-screen'); await hears(t, ['#where', '#count', '#fuse', '#h0 .news', '#h1 .news', '#h0 .home', '#stamp'], '3-split-screen-narrator');
+	await win(page); await shot('4-won'); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#rkeys', '#fs', '#stamp'], '4-won-narrator');
 	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await frames(page); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await frames(page); };
 	const RIGHT = 15, A = 0, START = 9;
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
 	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 21', 'A picks one');
-	await press(START); say(await at(page, 'pause'), 'Start pauses'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
+	await page.evaluate(() => { MISS.hush(); MISS.say('win', true); }); await press(START); say(await at(page, 'pause'), 'Start pauses'); say(await page.locator('#talk').isHidden(), 'and stops the narrator'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
 	await page.keyboard.press('Escape'); await at(page, 'pause'); await page.locator('.row >> text=Expert mode').click(); await page.keyboard.press('Escape'); await at(page, 'play');
 	say(await page.evaluate(() => !!__game3d.S.bear && __game3d.set.expert), 'expert mode can be turned on in the middle of a room');
 	await page.evaluate(() => { const S = __game3d.S, p = S.players[0], b = S.bear; b.wake = 0; b.path = []; b.p = [p.p[0], p.p[1] - .46, p.p[2] + .3]; });
@@ -181,6 +182,12 @@ function frames(page) { return page.evaluate(() => new Promise(r => { let n = 4;
 function sameSize(page) { return page.locator('.rooms i').evaluateAll(q => new Set(q.map(e => { const b = e.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); })).size === 1); }
 function roomShown(page) { return page.locator('#where').textContent(); }
 function aim(page, x, y, z) { return page.evaluate(([x, y, z]) => { const S = __game3d.S, p = S.players[0], e = S.eyeState(p).p, d = [x - e[0], y - e[1], z - e[2]]; p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); }, [x, y, z]); }
+async function hears({ page, say, shot }, clear, name) { // her longest line, in this place
+	await page.evaluate(() => { MISS.hush(); const q = Object.values(LINES).flat().sort((a, b) => b.length - a.length)[0], was = LINES.end; LINES.end = [q]; MISS.say('end', true); LINES.end = was; });
+	say(await until(page, () => document.getElementById('talk').classList.contains('on')), 'the narrator\'s words show'); await page.waitForTimeout(250);
+	say(await page.locator('#talk').evaluate(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }), 'they are all on the screen');
+	for (const q of clear) say(!await overlap(page, '#talk', q), 'they do not cover ' + q); await shot(name); await page.evaluate(() => MISS.hush());
+}
 async function win(page) { // puts each robot on its exit
 	await page.evaluate(() => { const S = __game3d.S; S.players.forEach((p, i) => { const e = S.R.exits.find(q => q.who === i) || S.R.exits[0]; p.p = [e.p[0], e.p[1] + .8, e.p[2]]; p.v = [0, 0, 0]; }); });
 	await at(page, 'result'); await page.waitForFunction(() => __game3d.S.winT > 1.6);

@@ -1,11 +1,11 @@
-// Sound for Portal Bots 3D. Everything is made from oscillators and noise.
+// Sound for Portal Bots 3D. Everything is made from oscillators and noise, except Miss Take's voice, which is recorded.
 (function () {
 'use strict';
-let ac = null;
+let ac = null, talk = null; // talk: the line she is saying
 /* ---------- the music: quiet lab air ---------- */
 // A held chord that slowly turns into the next one, a low hum, a breath of air, and now and then a glassy note or two far-off blips. No beat and no tune, so it stays behind the puzzle.
 const music = { on: true, playing: false, out: null, room: null, chord: 0, next: 0, bell: 0, blip: 0 };
-const CHORDS = [[45, 57, 59, 64, 67], [41, 55, 57, 64, 69], [48, 55, 59, 64, 66], [40, 55, 59, 62, 69]], HOLD = 15, LOUD = .11; // the lowest note first, and seconds to a chord
+const CHORDS = [[45, 57, 59, 64, 67], [41, 55, 57, 64, 69], [48, 55, 59, 64, 66], [40, 55, 59, 62, 69]], HOLD = 15, LOUD = .11, VOICE = .8; // the lowest note first, and seconds to a chord
 const hz = m => 440 * Math.pow(2, (m - 69) / 12), some = (a, b) => a + Math.random() * (b - a);
 function noise(s) { const buf = ac.createBuffer(1, ac.sampleRate * s, ac.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return buf; }
 function musicSetup() {
@@ -29,7 +29,7 @@ function glass(t, m, vol) {
 }
 function musicTick() {
 	if (!ac || ac.state !== 'running') return; if (!music.out) musicSetup();
-	const now = ac.currentTime, on = music.on && music.playing; music.out.gain.setTargetAtTime(on ? LOUD : 0, now, on ? .5 : .15);
+	const now = ac.currentTime, on = music.on && music.playing; music.out.gain.setTargetAtTime(on ? talk ? LOUD * .5 : LOUD : 0, now, on ? .5 : .15);
 	if (!on) return;
 	if (now + .3 > music.next) { music.next = Math.max(music.next, now + .05); pad(music.next, CHORDS[music.chord % 4]); music.chord++; if (!music.bell) music.bell = now + 6; if (!music.blip) music.blip = now + 18; music.next += HOLD; }
 	if (now > music.bell) { const c = CHORDS[(music.chord + 3) % 4], pick = () => c[1 + Math.floor(Math.random() * 4)] + (Math.random() < .5 ? 12 : 24); glass(now + .05, pick(), .022); if (Math.random() < .4) glass(now + some(.35, .7), pick(), .014); music.bell = now + some(4, 10); }
@@ -86,5 +86,13 @@ function play(e) {
 	if (t === 'move') beep(440, 480, .04, 'triangle', .05);
 	if (t === 'pick') beep(523, 784, .12, 'triangle', .1);
 }
-window.SND = { music, play, fast, wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} } };
+// Miss Take's recordings. say() gives back how many seconds the line lasts, or 0 when there is no sound: nothing pressed yet, no such file, or it came too late to fit the words on the screen.
+const clips = new Map();
+function clip(id) { if (!clips.has(id)) clips.set(id, fetch(`voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ac.decodeAudioData(b)).catch(() => null).then(c => { if (!c) clips.delete(id); return c; })); return clips.get(id); }
+async function say(id) {
+	if (!ac || ac.state !== 'running') return 0; const from = ac.currentTime, me = talk = {}, c = await clip(id); if (talk !== me) return 0; if (!c || ac.currentTime - from > 1.2) { talk = null; return 0; }
+	const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = c; g.gain.value = VOICE; n.connect(g); g.connect(ac.destination); n.onended = () => { if (talk === me) talk = null; }; n.start(); Object.assign(me, { n, g }); return c.duration;
+}
+function hush() { if (talk && talk.n) { talk.g.gain.setTargetAtTime(0, ac.currentTime, .03); talk.n.stop(ac.currentTime + .2); } talk = null; }
+window.SND = { music, play, fast, say, hush, get talking() { return !!(talk && talk.n); }, wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} } };
 })();

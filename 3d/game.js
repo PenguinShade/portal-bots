@@ -6,9 +6,9 @@ let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefine
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
 const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
-const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, swap: false, expert: false }, store.get('settings', {}));
+const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, voice: true, swap: false, expert: false }, store.get('settings', {}));
 const save = () => store.set('settings', set);
-SND.music.on = set.music;
+SND.music.on = set.music; MISS.on = set.voice;
 
 let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT = 0, sel = 0, rowSel = 0, from = 'menu', pads = [], pad0 = 0;
 const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)));
@@ -137,11 +137,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && TOU
 
 function rows() {
 	const two = S && mode === 1 && from !== 'menu' || from === 'menu', who = n => two ? `Player ${n + 1}: ` : '', cap = s => s[0].toUpperCase() + s.slice(1), out = [];
-	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room)]); else out.push(['Back', '', () => goMenu()]);
+	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room, true)]); else out.push(['Back', '', () => goMenu()]);
 	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
 	out.push(['Expert mode', set.expert ? 'a bear chases you' : 'off', null, toggleExpert]);
-	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic]);
+	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic], ['Narrator', set.voice ? 'on' : 'off', null, () => { MISS.on = set.voice = !set.voice; }]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
 	return out;
 }
@@ -151,7 +151,7 @@ function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : '
 function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }
 $('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; const d = +(e.target.dataset.d || 0); if (!d && r.querySelector('.step')) { drawRows(); return; } useRow(d); });
 function openPause() {
-	from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows();
+	MISS.hush(); 	from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows();
 	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start the room over`);
 }
 function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
@@ -160,13 +160,14 @@ let shrunk = -1e9; // On Android the back button may only leave full screen, so 
 document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (!document.fullscreenElement && TOUCH.on && screen === 'play') { shrunk = performance.now(); openPause(); } });
 
 /* ---------- rooms ---------- */
-function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
+let met = false; // whether she has said hello since the page opened
+function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); MISS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met', false) }); if (!met) { met = true; store.set('met', true); } }
 function begin() {
 	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
 	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
 	SND.play({ t: 'pick' }); mode = sel; load(pick[sel]);
 }
-function goMenu() { if (S && S !== demo) sel = mode; makeDemo(); show('menu'); drawMenu(); }
+function goMenu() { MISS.hush(); if (S && S !== demo) sel = mode; makeDemo(); show('menu'); drawMenu(); }
 function makeDemo() { // the room turning slowly behind the menu
 	demo = S = PB.Sim(SOLO[7], 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
 	const put = (k, c, n, up) => { S.portals[k] = { k, c, n, up, r: v.cross(up, n), age: 1 }; }; put('b', [4.5, 4, 4], [0, 0, 1], [0, 1, 0]); put('r', [18, 5, 6.5], [-1, 0, 0], [0, 1, 0]); view.build(S);
@@ -177,7 +178,7 @@ function finish() {
 	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
 	$('rtitle').textContent = last ? 'You finished every room!' : ['Home!', 'Nicely done!', 'That works!', 'Clever!'][room % 4];
 	$('rstats').innerHTML = `${S.shots} ${S.shots === 1 ? 'portal' : 'portals'} <em>best ${best.d}</em> &nbsp;·&nbsp; ${clock(t)} <em>best ${clock(best.t)}</em> &nbsp;·&nbsp; ${'★'.repeat(S.got)}${'☆'.repeat(S.stars.length - S.got)}`;
-	again = 0; show('result'); drawPicks();
+	MISS.won(S, { last, best: !!old && t < old.t, slow: t > 240 }); again = 0; show('result'); drawPicks();
 }
 let again = 0; // the button picked after a win
 const choices = () => room === SETS[mode].length - 1 ? [['Main menu', next], ['Play it again', () => load(room)]] : [['Next room', next], ['Play it again', () => load(room)], ['Main menu', goMenu]];
@@ -208,7 +209,7 @@ function tick(dt) {
 	if (screen === 'play') {
 		if (ui.start || ui.esc && !locked()) { openPause(); return; }
 		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } if (pads.length !== pad0) { pad0 = pads.length; layout(); }
-		if (ui.again) { load(room); return; } if (ui.skip) { load(room + ui.skip); return; }
+		if (ui.again) { load(room, true); return; } if (ui.skip) { load(room + ui.skip); return; }
 		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
 		roomT += dt;
 	}
@@ -231,13 +232,13 @@ function tick(dt) {
 	}
 	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
 	for (const e of S.events) {
-		view.fx(e); SND.play(e);
+		view.fx(e); SND.play(e); if (screen === 'play') MISS.hear(e);
 		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if ((e.t === 'splash' || e.t === 'zap') && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'caught') rumble(e.i, 1, 500);
 		if (e.t === 'boom') S.players.forEach((p, i) => { rumble(i, 1, 1200); tell(i, 'Boom! Too late', 3); }); if (e.t === 'fuse') S.players.forEach((p, i) => tell(i, 'Get home before the bomb goes off!', 3)); if (e.t === 'tick' && e.left <= 5) S.players.forEach((p, i) => rumble(i, .25, 70));
 		if (e.t === 'zap') tell(e.i, 'Zapped! That shot bounced off a mirror', 2.6); if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
 	}
 	if (S.bear && Math.floor(S.bear.walk / .4) !== paws) { paws = Math.floor(S.bear.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.bear.p)))) / 10; if (near > 0) SND.play({ t: 'paw', near }); }
-	S.events.length = 0; SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
+	S.events.length = 0; MISS.tick(dt, screen === 'play' ? S : null); SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
 	if (S.winT > .9 && screen === 'play') finish();
 }
 function draw(dt) {

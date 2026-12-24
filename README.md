@@ -93,6 +93,8 @@ On a phone or tablet, touch controls come up by themselves. The left thumb moves
 
 **Expert mode** puts a little bear in every room, with 1 or 2 players. It sleeps for 3 seconds, then follows whoever it can reach, at a quarter of a robot's speed. It walks, climbs, swims and uses your portals, and only shut gates stop it. It doesn't press buttons or block light, and you can jump over it. If it gets anyone, the whole room starts over. When it's close and you aren't looking at it, its face shows near the middle of the screen, on the side it's coming from (below the middle means behind you). Turn it on with the button on the main menu (X on a controller, B on the keyboard), in Settings, or in the pause menu.
 
+**Miss Take** is the robot who runs the tests. She talks while you play and teases you about what just happened: a missed shot, a swim, a bomb, a friend who got home first. Her words show at the bottom of the screen too, so the game works with the sound off. She never gives hints. Narrator in Settings or the pause menu turns her off.
+
 After a win you can go on to the next room, play the same one again (to get a missed star, say) or go to the main menu.
 
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
@@ -104,6 +106,9 @@ The two halves of the mark in the middle of the screen light up when that portal
 | `3d/view.js` | The drawing |
 | `3d/touch.js` | The touch controls for phones and tablets |
 | `3d/game.js` | Menus, controllers, split screen, saved progress |
+| `3d/lines.js` | Everything Miss Take can say |
+| `3d/narrator.js` | When she says it, and her words on the screen |
+| `3d/voice/` | The recordings of her lines |
 | `3d/sound.js` | Sound, and quiet lab music with no beat |
 | `3d/three.min.js` | The parts of [three.js](https://threejs.org) 0.188.0 the game uses, in one file (MIT license, in `3d/three.LICENSE`) |
 
@@ -112,5 +117,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 `node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, with and without the bear, and checks that walking, jumping and portals alone can't skip the puzzles.
 
 `npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
+
+`node test/voice-3d.js` checks that each of Miss Take's lines has a recording of the same words. After changing a line, record it again: the top of `tools/record-voice.mjs` says how. Her voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 license), a free voice maker, with a robot effect added. The publish workflow runs this check too.
 
 `npm run test:speed` times how long each 3D room takes to draw at 4K on your graphics card, with portals open. A screen that shows 60 pictures a second leaves 16.7 ms for each.
