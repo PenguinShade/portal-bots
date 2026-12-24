@@ -16,7 +16,7 @@ const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)
 /* ---------- input ---------- */
 const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false }, ui = {};
 const locked = () => document.pointerLockElement === cv;
-const lock = () => { if (set.swap && mode === 1 && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+const lock = () => { if (TOUCH.on || set.swap && mode === 1 && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
 addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -24,7 +24,8 @@ addEventListener('mousemove', e => { if (locked() && Math.abs(e.movementX) < 250
 cv.addEventListener('mousedown', e => { SND.wake(); if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; });
 addEventListener('contextmenu', e => e.preventDefault());
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (!locked() && hadLock && screen === 'play') openPause(); hadLock = locked(); });
-addEventListener('pointerdown', () => SND.wake());
+for (const t of ['pointerdown', 'pointerup']) addEventListener(t, () => SND.wake()); // phones allow sound only once the finger lifts
+const touching = () => TOUCH.on && (mode === 0 || pads.length < 2); // with two controllers nobody needs the screen
 
 function readPad(gp, dt) {
 	const was = prev[gp.index] || { b: [], x: 0, y: 0, full: 0 }, b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4)), edge = i => b(i) && !was.b[i];
@@ -35,7 +36,7 @@ function readPad(gp, dt) {
 	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
 	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
 	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.hints = true;
-	if (gp.buttons.some((_, i) => edge(i))) SND.wake();
+	if (gp.buttons.some((_, i) => edge(i))) { SND.wake(); if (mode === 0) TOUCH.set(false); } if (mode === 0 && (o.mx || o.mz || lm)) TOUCH.set(false);
 	prev[gp.index] = { b: gp.buttons.map((_, i) => b(i)), x: X, y: Y, full };
 	return o;
 }
@@ -53,14 +54,14 @@ const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: 
 let owner = [[], []]; // which controller each robot listens to
 function readAll(dt) {
 	ui = {}; let list = []; try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(q => q && q.connected && q.buttons.length > 3); } catch (e) {}
-	pads = list.sort((a, b) => a.index - b.index); const kb = readKeys(dt), pi = pads.map(q => readPad(q, dt));
+	pads = list.sort((a, b) => a.index - b.index); const kb = mix(readKeys(dt), TOUCH.read()), pi = pads.map(q => readPad(q, dt));
 	if (mode === 0 || !S || S.players.length < 2) { owner = [pads, []]; return [pi.reduce(mix, kb)]; }
 	let a, b;
 	if (pi.length >= 2) { a = mix(kb, pi[0]); b = pi.slice(1).reduce(mix); owner = [[pads[0]], pads.slice(1)]; if (set.swap) { a = pi.slice(1).reduce(mix); b = mix(kb, pi[0]); owner.reverse(); } }
 	else { a = kb; b = pi[0] || none(); owner = [[], pads]; if (set.swap) { [a, b] = [b, a]; owner.reverse(); } }
 	return [a, b];
 }
-function rumble(i, strong, ms) { for (const gp of owner[i] || []) { const q = gp.vibrationActuator; if (q && q.playEffect) { try { const r = q.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * .7 }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } } }
+function rumble(i, strong, ms) { if (i === 0 && touching() && navigator.vibrate) navigator.vibrate(Math.round(ms * Math.min(1, .2 + strong) * .6)); for (const gp of owner[i] || []) { const q = gp.vibrationActuator; if (q && q.playEffect) { try { const r = q.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * .7 }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } } }
 
 /* ---------- heads-up display ---------- */
 const arc = (a, b) => { const p = t => [23 + 16 * Math.sin(t), 23 - 16 * Math.cos(t)].map(q => q.toFixed(1)).join(' '); return `M${p(a)} A16 16 0 0 ${b > a ? 1 : 0} ${p(b)}`; };
@@ -75,7 +76,7 @@ function frames() { // where each robot's picture goes, in page pixels
 function layout() {
 	const f = frames(), two = f.length > 1, on = screen !== 'menu'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
 	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
-	$('top').style.display = on ? 'flex' : 'none'; $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); document.body.classList.toggle('touch', TOUCH.on); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
 }
 function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(innerWidth, innerHeight, dpr * view.scale); layout(); }
 addEventListener('resize', () => { resize(); draw(0); });
@@ -84,6 +85,7 @@ function hud() {
 	S.players.forEach((p, i) => {
 		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
+		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; if (s.textContent !== t) s.textContent = t; }); $('tgrab').style.display = S.boxes.length ? '' : 'none'; $('tgrab').textContent = full ? 'Drop' : 'Box'; $('tgrab').classList.toggle('near', full || S.boxes.length > 0 && !!S.near(p)); }
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT);
 	});
 }
@@ -94,16 +96,27 @@ const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 
 function drawMenu() {
 	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).join('')}</div></div>`).join('');
 	const n = pads.length, r = SETS[sel][pick[sel]];
+	if (TOUCH.on) {
+		$('say').innerHTML = need ? '2 Players needs a controller: connect one, then press a button on it.' : 'Tap a room number to play it' + (innerHeight > innerWidth ? '. It works best with the phone sideways' : '');
+		$('keys').innerHTML = `Left thumb moves, right thumb drags to look. Tap <b>blue</b> or <b>red</b> to shoot a portal, or hold it and drag to aim, then let go.${n ? `<br><b>${n === 1 ? 'Controller' : n + ' controllers'} found.</b>` : ''}`; return;
+	}
 	$('say').innerHTML = (sel === 1 && !n ? '2 Players needs at least one controller. Press a button on it to wake it up.' : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel === 1 && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
 	$('keys').innerHTML = `<b>Menu:</b> left and right pick a game, up and down pick a room, A or Enter starts, Start or P opens settings<br><b>Controller:</b> left stick moves, right stick looks, A jumps, left and right triggers shoot your two portals, X or Y picks up and sets down, click a stick to point<br><b>Keyboard and mouse:</b> W A S D and mouse, Space jumps, left and right click shoot, E picks up, V points, R starts the room over`;
 }
-$('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.i; if (e.target.dataset.r != null) { pick[sel] = +e.target.dataset.r; SND.play({ t: 'move' }); drawMenu(); return; } begin(); });
-const show = s => { screen = s; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' ? 'none' : 'block'; SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+$('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.i; if (e.target.dataset.r != null) { pick[sel] = +e.target.dataset.r; if (TOUCH.on) { begin(); return; } SND.play({ t: 'move' }); drawMenu(); return; } begin(); });
+let need = false;
+const show = s => { screen = s; TOUCH.clear(); $('gear').style.display = s === 'menu' ? 'block' : 'none'; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' || !document.documentElement.requestFullscreen ? 'none' : 'block'; awake(s === 'play'); SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+
+let guard = null; function awake(on) { if (on && !guard && navigator.wakeLock) { guard = navigator.wakeLock.request('screen').catch(() => null); } else if (!on && guard) { guard.then(q => q && q.release().catch(() => {})); guard = null; } } // a phone would dim while a controller is doing the playing
+TOUCH.moved = () => { layout(); if (screen === 'menu') drawMenu(); if (screen === 'pause') drawRows(); };
+$('gear').addEventListener('click', () => { $('gear').blur(); openPause(); });
+$('tpause').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); }); $('tpause').addEventListener('click', () => openPause());
+document.addEventListener('visibilitychange', () => { if (document.hidden && TOUCH.on && screen === 'play') openPause(); if (!document.hidden && screen === 'play') { guard = null; awake(true); } }); // leaving the page lets the dimming lock go
 
 function rows() {
 	const two = S && mode === 1 && from !== 'menu' || from === 'menu', who = n => two ? `Player ${n + 1}: ` : '', cap = s => s[0].toUpperCase() + s.slice(1), out = [];
 	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room)]); else out.push(['Back', '', () => goMenu()]);
-	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), set.look[n], null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
+	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
 	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
@@ -112,7 +125,7 @@ function rows() {
 function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(); }
 function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : 'Paused'; $('plist').innerHTML = rows().map((r, i) => `<div class="row${rowSel === i ? ' sel' : ''}" data-i="${i}">${r[0]}<span>${r[1]}</span></div>`).join(''); }
 function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }
-$('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; useRow(0); });
+$('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; const d = +(e.target.dataset.d || 0); if (!d && r.querySelector('.step')) { drawRows(); return; } useRow(d); });
 $('result').addEventListener('click', () => { if (S.winT > 1) next(); });
 function openPause() { from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows(); }
 function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
@@ -121,7 +134,11 @@ document.addEventListener('fullscreenchange', () => { $('fs').textContent = docu
 
 /* ---------- rooms ---------- */
 function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
-function begin() { if (sel === 1 && !pads.length) { SND.play({ t: 'no' }); drawMenu(); return; } SND.play({ t: 'pick' }); mode = sel; load(pick[sel]); }
+function begin() {
+	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
+	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
+	SND.play({ t: 'pick' }); mode = sel; load(pick[sel]);
+}
 function goMenu() { if (S && S !== demo) sel = mode; makeDemo(); show('menu'); drawMenu(); }
 function makeDemo() { // the room turning slowly behind the menu
 	demo = S = PB.Sim(SOLO[7], 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
@@ -133,7 +150,7 @@ function finish() {
 	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
 	$('rtitle').textContent = last ? 'You finished every room!' : ['Home!', 'Nicely done!', 'That works!', 'Clever!'][room % 4];
 	$('rstats').innerHTML = `${S.shots} ${S.shots === 1 ? 'portal' : 'portals'} <em>best ${best.d}</em> &nbsp;·&nbsp; ${clock(t)} <em>best ${clock(best.t)}</em> &nbsp;·&nbsp; ${'★'.repeat(S.got)}${'☆'.repeat(S.stars.length - S.got)}`;
-	$('rnext').textContent = last ? 'A, Enter or click: back to the menu' : 'A, Enter or click: next room'; show('result');
+	$('rnext').textContent = TOUCH.on ? (last ? 'Tap: back to the menu' : 'Tap: next room') : last ? 'A, Enter or click: back to the menu' : 'A, Enter or click: next room'; show('result');
 }
 function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu(); } else load(room + 1); }
 
@@ -145,7 +162,7 @@ function tick(dt) {
 	if (screen === 'menu') {
 		if (ui.left || ui.right) { sel = v.clamp(sel + (ui.right ? 1 : -1), 0, 1); SND.play({ t: 'move' }); drawMenu(); }
 		if (ui.up || ui.down) { const n = SETS[sel].length; pick[sel] = (pick[sel] + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawMenu(); }
-		if (shown !== pads.length) { shown = pads.length; drawMenu(); }
+		if (shown !== pads.length) { shown = pads.length; need = false; drawMenu(); }
 		if (ui.hints) { set.hints = !set.hints; save(); drawMenu(); } if (ui.start) openPause(); else if (ui.ok) begin(); return;
 	}
 	if (screen === 'pause') {
@@ -154,7 +171,7 @@ function tick(dt) {
 	}
 	if (screen === 'play') {
 		if (ui.start || ui.esc && !locked()) { openPause(); return; }
-		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } pad0 = pads.length;
+		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } if (pads.length !== pad0) { pad0 = pads.length; layout(); }
 		if (ui.again) { load(room); return; } if (ui.skip) { load(room + ui.skip); return; }
 		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); Object.assign(p.in, { mx: q.mx, mz: q.mz }); for (const b of ['jump', 'one', 'two', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
 		roomT += dt;

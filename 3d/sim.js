@@ -313,8 +313,7 @@ function Sim(def, count) {
 		}
 		return { to: add(add(e.p, mul(d, Math.min(dist, Math.max(.6, wall.t - .4)))), low), far: null, k: null };
 	}
-	function grab(p) {
-		if (p.hold) { drop(p); return; }
+	S.near = p => { // the box this robot would pick up
 		const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); let best = null, bd = 1e9;
 		const look = (o, dir, extra, left) => {
 			for (const b of S.boxes) {
@@ -328,7 +327,11 @@ function Sim(def, count) {
 		look(e.p, d, 0, REACH);
 		const hp = holdPath(p, REACH - .4);
 		if (!best && hp.k) { const A = S.portals[hp.k], B = linked(hp.k); look(S.through(A, B, e.p), S.throughDir(A, B, d), 0, REACH); }
-		if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); } else ev('no', { i: p.i });
+		return best;
+	};
+	function grab(p) {
+		if (p.hold) { drop(p); return; }
+		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); } else ev('no', { i: p.i });
 	}
 	function stepPlayer(p, dt) {
 		const I = p.in;

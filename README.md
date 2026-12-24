@@ -86,6 +86,8 @@ There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split sc
 
 With two controllers, each player uses one. With one controller, player 1 has the keyboard and mouse and player 2 the controller. 2 Players needs at least one controller. The pause menu sets each player's look speed and up-and-down direction, the split (side by side, or top and bottom), and swaps the controllers. The `[` and `]` keys skip back and forward a room, and M turns the music on or off.
 
+On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
+
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
 
 | File | What it holds |
@@ -93,6 +95,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 | `3d/sim.js` | The rules: movement, portals, boxes, light. No drawing, so the tests can run it |
 | `3d/rooms.js` | The rooms |
 | `3d/view.js` | The drawing |
+| `3d/touch.js` | The touch controls for phones and tablets |
 | `3d/game.js` | Menus, controllers, split screen, saved progress |
 | `3d/sound.js` | Sound and music |
 | `3d/three.min.js` | The parts of [three.js](https://threejs.org) 0.188.0 the game uses, in one file (MIT license, in `3d/three.LICENSE`) |
