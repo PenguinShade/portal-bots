@@ -22,6 +22,8 @@ jobs:
         run: echo "{\"pushedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > version.json
       - name: Play every room
         run: node test/play-rooms.js
+      - name: Play every 3D room
+        run: node test/play-rooms-3d.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,185 @@
+// Portal Bots 3D: menus, controllers, split screen and saved progress. The rules are in sim.js, the rooms in rooms.js, the drawing in view.js.
+(function () {
+'use strict';
+const $ = id => document.getElementById(id), cv = $('c'), { SOLO, COOP } = ROOMS, SETS = [SOLO, COOP], v = PB.v;
+let view; try { view = new View(cv); } catch (e) { $('sorry').style.display = 'flex'; throw e; }
+
+/* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
+const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
+const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, swap: false }, store.get('settings', {}));
+const save = () => store.set('settings', set);
+SND.music.on = set.music;
+
+let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT = 0, sel = 0, rowSel = 0, from = 'menu', pads = [], pad0 = 0;
+const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)));
+
+/* ---------- input ---------- */
+const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false }, ui = {};
+const locked = () => document.pointerLockElement === cv;
+const lock = () => { if (set.swap && mode === 1 && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('mousemove', e => { if (locked() && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { mouse.x += e.movementX; mouse.y += e.movementY; } /* browsers can send one huge jump when they catch the mouse */ });
+cv.addEventListener('mousedown', e => { SND.wake(); if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; });
+addEventListener('contextmenu', e => e.preventDefault());
+let hadLock = false; document.addEventListener('pointerlockchange', () => { if (!locked() && hadLock && screen === 'play') openPause(); hadLock = locked(); });
+addEventListener('pointerdown', () => SND.wake());
+
+function readPad(gp, dt) {
+	const was = prev[gp.index] || { b: [], x: 0, y: 0, full: 0 }, b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4)), edge = i => b(i) && !was.b[i];
+	const stick = (x, y, dead) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0, 0]; const k = Math.min(1, (m - dead) / (.95 - dead)); return [x / m * k, y / m * k, k]; };
+	const [mx, my] = stick(gp.axes[0] || 0, gp.axes[1] || 0, .16), [lx, ly, lm] = stick(gp.axes[2] || 0, gp.axes[3] || 0, .12);
+	const full = lm > .96 ? Math.min(.5, was.full + dt) : 0, turn = Math.pow(lm, 1.1) * (1 + full * .8) * dt; // fine near the middle, faster when held at the edge
+	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: edge(4) || edge(6), two: edge(5) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11) };
+	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
+	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
+	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.hints = true;
+	if (gp.buttons.some((_, i) => edge(i))) SND.wake();
+	prev[gp.index] = { b: gp.buttons.map((_, i) => b(i)), x: X, y: Y, full };
+	return o;
+}
+function readKeys(dt) {
+	const k = (...a) => a.some(q => keys[q]) ? 1 : 0, p = (...a) => a.some(q => pressed.includes(q)), m = locked() ? .0022 : 0;
+	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: mouse.one || p('KeyZ', 'KeyQ'), two: mouse.two || p('KeyX'), grab: p('KeyE', 'KeyC'), ping: p('KeyV') };
+	if (p('ArrowLeft', 'KeyA')) ui.left = true; if (p('ArrowRight', 'KeyD')) ui.right = true; if (p('ArrowUp', 'KeyW')) ui.up = true; if (p('ArrowDown', 'KeyS')) ui.down = true;
+	if (p('Enter', 'Space')) ui.ok = true; if (p('Escape')) ui.back = ui.esc = true; if (p('KeyT')) ui.hints = true; if (p('KeyR')) ui.again = true; if (p('KeyM')) ui.music = true; if (p('KeyP')) ui.start = true;
+	if (p('BracketRight')) ui.skip = 1; if (p('BracketLeft')) ui.skip = -1;
+	mouse = { x: 0, y: 0, one: false, two: false }; pressed = [];
+	return o;
+}
+const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, grab: a.grab || b.grab, ping: a.ping || b.ping });
+const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, grab: false, ping: false });
+let owner = [[], []]; // which controller each robot listens to
+function readAll(dt) {
+	ui = {}; let list = []; try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(q => q && q.connected && q.buttons.length > 3); } catch (e) {}
+	pads = list.sort((a, b) => a.index - b.index); const kb = readKeys(dt), pi = pads.map(q => readPad(q, dt));
+	if (mode === 0 || !S || S.players.length < 2) { owner = [pads, []]; return [pi.reduce(mix, kb)]; }
+	let a, b;
+	if (pi.length >= 2) { a = mix(kb, pi[0]); b = pi.slice(1).reduce(mix); owner = [[pads[0]], pads.slice(1)]; if (set.swap) { a = pi.slice(1).reduce(mix); b = mix(kb, pi[0]); owner.reverse(); } }
+	else { a = kb; b = pi[0] || none(); owner = [[], pads]; if (set.swap) { [a, b] = [b, a]; owner.reverse(); } }
+	return [a, b];
+}
+function rumble(i, strong, ms) { for (const gp of owner[i] || []) { const q = gp.vibrationActuator; if (q && q.playEffect) { try { const r = q.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * .7 }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } } }
+
+/* ---------- heads-up display ---------- */
+const arc = (a, b) => { const p = t => [23 + 16 * Math.sin(t), 23 - 16 * Math.cos(t)].map(q => q.toFixed(1)).join(' '); return `M${p(a)} A16 16 0 0 ${b > a ? 1 : 0} ${p(b)}`; };
+const LEFT = arc(-.5, -2.64), RIGHT = arc(.5, 2.64);
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="home">You're home. Waiting for your friend</div>`;
+function frames() { // where each robot's picture goes, in page pixels
+	const W = innerWidth, H = innerHeight;
+	if (!S || S.players.length < 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
+	if (set.split === 'side') { const w = Math.floor(W / 2) - 2; return [{ x: 0, y: 0, w, h: H, fov: 80 }, { x: W - w, y: 0, w, h: H, fov: 80 }]; }
+	const h = Math.floor(H / 2) - 2; return [{ x: 0, y: 0, w: W, h, fov: 60 }, { x: 0, y: H - h, w: W, h, fov: 60 }];
+}
+function layout() {
+	const f = frames(), two = f.length > 1, on = screen !== 'menu'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
+	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
+	$('top').style.display = on ? 'flex' : 'none'; $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+}
+function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(innerWidth, innerHeight, dpr * view.scale); layout(); }
+addEventListener('resize', () => { resize(); draw(0); });
+function hud() {
+	const def = SETS[mode][room]; $('where').textContent = `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : ''); $('count').textContent = `★ ${S.got} / ${S.stars.length}`; $('hint').textContent = def.hint;
+	S.players.forEach((p, i) => {
+		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
+		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
+		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT);
+	});
+}
+
+/* ---------- menus ---------- */
+const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
+const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`]];
+function drawMenu() {
+	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).join('')}</div></div>`).join('');
+	const n = pads.length, r = SETS[sel][pick[sel]];
+	$('say').innerHTML = (sel === 1 && !n ? '2 Players needs at least one controller. Press a button on it to wake it up.' : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel === 1 && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
+	$('keys').innerHTML = `<b>Menu:</b> left and right pick a game, up and down pick a room, A or Enter starts, Start or P opens settings<br><b>Controller:</b> left stick moves, right stick looks, A jumps, left and right triggers shoot your two portals, X or Y picks up and sets down, click a stick to point<br><b>Keyboard and mouse:</b> W A S D and mouse, Space jumps, left and right click shoot, E picks up, V points, R starts the room over`;
+}
+$('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.i; if (e.target.dataset.r != null) { pick[sel] = +e.target.dataset.r; SND.play({ t: 'move' }); drawMenu(); return; } begin(); });
+const show = s => { screen = s; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' ? 'none' : 'block'; SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+
+function rows() {
+	const two = S && mode === 1 && from !== 'menu' || from === 'menu', who = n => two ? `Player ${n + 1}: ` : '', cap = s => s[0].toUpperCase() + s.slice(1), out = [];
+	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room)]); else out.push(['Back', '', () => goMenu()]);
+	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), set.look[n], null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
+	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
+	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic]);
+	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
+	return out;
+}
+function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(); }
+function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : 'Paused'; $('plist').innerHTML = rows().map((r, i) => `<div class="row${rowSel === i ? ' sel' : ''}" data-i="${i}">${r[0]}<span>${r[1]}</span></div>`).join(''); }
+function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }
+$('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; useRow(0); });
+$('result').addEventListener('click', () => { if (S.winT > 1) next(); });
+function openPause() { from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows(); }
+function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
+$('fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); $('fs').blur(); });
+document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+
+/* ---------- rooms ---------- */
+function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
+function begin() { if (sel === 1 && !pads.length) { SND.play({ t: 'no' }); drawMenu(); return; } SND.play({ t: 'pick' }); mode = sel; load(pick[sel]); }
+function goMenu() { if (S && S !== demo) sel = mode; makeDemo(); show('menu'); drawMenu(); }
+function makeDemo() { // the room turning slowly behind the menu
+	demo = S = PB.Sim(SOLO[7], 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
+	const put = (k, c, n, up) => { S.portals[k] = { k, c, n, up, r: v.cross(up, n), age: 1 }; }; put('b', [4.5, 4, 4], [0, 0, 1], [0, 1, 0]); put('r', [18, 5, 6.5], [-1, 0, 0], [0, 1, 0]); view.build(S);
+}
+function finish() {
+	const def = SETS[mode][room], k = 'best-' + mode + '-' + def.name, old = store.get(k, null), t = Math.round(roomT), now = { d: S.shots, t, s: S.got }, clock = q => `${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`;
+	const best = old ? { d: Math.min(old.d, now.d), t: Math.min(old.t, t), s: Math.max(old.s, now.s) } : now; store.set(k, best);
+	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
+	$('rtitle').textContent = last ? 'You finished every room!' : ['Home!', 'Nicely done!', 'That works!', 'Clever!'][room % 4];
+	$('rstats').innerHTML = `${S.shots} ${S.shots === 1 ? 'portal' : 'portals'} <em>best ${best.d}</em> &nbsp;·&nbsp; ${clock(t)} <em>best ${clock(best.t)}</em> &nbsp;·&nbsp; ${'★'.repeat(S.got)}${'☆'.repeat(S.stars.length - S.got)}`;
+	$('rnext').textContent = last ? 'A, Enter or click: back to the menu' : 'A, Enter or click: next room'; show('result');
+}
+function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu(); } else load(room + 1); }
+
+/* ---------- every frame ---------- */
+let was = 0, slow = 0, quick = 0, fovs = [0, 0], shown = -1;
+function tick(dt) {
+	time += dt; const inp = readAll(dt);
+	if (ui.music) { toggleMusic(); if (screen === 'pause') drawRows(); }
+	if (screen === 'menu') {
+		if (ui.left || ui.right) { sel = v.clamp(sel + (ui.right ? 1 : -1), 0, 1); SND.play({ t: 'move' }); drawMenu(); }
+		if (ui.up || ui.down) { const n = SETS[sel].length; pick[sel] = (pick[sel] + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawMenu(); }
+		if (shown !== pads.length) { shown = pads.length; drawMenu(); }
+		if (ui.hints) { set.hints = !set.hints; save(); drawMenu(); } if (ui.start) openPause(); else if (ui.ok) begin(); return;
+	}
+	if (screen === 'pause') {
+		const n = rows().length; if (ui.up || ui.down) { rowSel = (rowSel + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawRows(); }
+		if (ui.left) useRow(-1); else if (ui.right) useRow(1); else if (ui.ok) useRow(0); else if (ui.back || ui.start) { if (from === 'menu') goMenu(); else resume(); } return;
+	}
+	if (screen === 'play') {
+		if (ui.start || ui.esc && !locked()) { openPause(); return; }
+		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } pad0 = pads.length;
+		if (ui.again) { load(room); return; } if (ui.skip) { load(room + ui.skip); return; }
+		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); Object.assign(p.in, { mx: q.mx, mz: q.mz }); for (const b of ['jump', 'one', 'two', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
+		roomT += dt;
+	}
+	if (screen === 'result') { if (S.winT > 1 && ui.ok) { next(); return; } for (const p of S.players) p.in = PB.blank(); }
+	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
+	for (const e of S.events) {
+		view.fx(e); SND.play(e);
+		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if (e.t === 'splash' && e.i >= 0) rumble(e.i, .6, 220);
+	}
+	S.events.length = 0; SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
+	if (S.winT > .9 && screen === 'play') finish();
+}
+function draw(dt) {
+	view.sync(dt, time); const H = innerHeight;
+	if (screen === 'menu' || S === demo) { const a = time * .1, pos = [9.5 + Math.sin(a) * 6.2, 8.2 + Math.sin(a * .7) * .8, 11 + Math.cos(a) * 6.5], to = v.sub([9.5, 5, 7.5], pos); view.draw([{ x: 0, y: 0, w: innerWidth, h: H, fov: 64, who: null, pos, quat: v.qlook(Math.atan2(-to[0], -to[2]), Math.atan2(to[1], Math.hypot(to[0], to[2]))) }], H); return; }
+	const f = frames(); S.players.forEach((p, i) => { const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
+	view.draw(f, H); hud();
+}
+function pace(ms) { // keep it smooth: fewer pixels first, then fewer portals inside portals
+	if (document.hidden || ms > 200) return; if (ms > 21) { slow++; quick = 0; } else { quick++; slow = Math.max(0, slow - .5); }
+	if (slow > 40) { slow = 0; if (view.scale > .55) { view.scale = Math.max(.5, view.scale * .82); resize(); } else if (view.deep > 1) view.deep--; }
+	if (quick > 1200) { quick = 0; if (view.deep < 3) view.deep++; else if (view.scale < 1) { view.scale = Math.min(1, view.scale * 1.1); resize(); } }
+}
+function frame(now) { const ms = now - was, dt = Math.min(.05, ms / 1000 || .016); was = now; pace(ms); tick(dt); draw(dt); requestAnimationFrame(frame); }
+makeDemo(); resize(); show('menu'); drawMenu(); requestAnimationFrame(frame);
+window.__game3d = { get S() { return S; }, get screen() { return screen; }, view, set, load(m, i) { mode = m; load(i); }, tick, draw, frames };
+})();

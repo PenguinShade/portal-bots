@@ -1,0 +1,355 @@
+// Draws Portal Bots 3D. It only reads the game state from sim.js and never changes it.
+// Portals are real windows: for each one the room is drawn again from the other side, through a stencil the shape of the portal.
+(function () {
+'use strict';
+const T = THREE, { AIR, WHITE, DARK, GLASS, WATER, LAMP, PW, PH, v: V } = PB;
+const COL = { b: '#2f8cff', r: '#ff4d4d', b1: '#1c5fd6', b2: '#74c0fc', r1: '#c92a2a', r2: '#ff8787' };
+const CH = { green: '#40c057', purple: '#9775fa', orange: '#ff922b' };
+const SKIN = [['#ffd43b', '#e8a700'], ['#74c0fc', '#1c7ed6'], ['#ffa8a8', '#e03131']];
+const EXIT = ['#51cf66', '#4dabf7', '#ff6b6b'];
+
+window.View = function (canvas) {
+	const R = new T.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+	R.autoClear = false; R.sortObjects = true;
+	const NEVER = new T.Plane(new T.Vector3(0, 1, 0), 1e6), clip = new T.Plane(); R.clippingPlanes = [NEVER];
+	const mats = []; // every material drawn in the room follows the stencil level being drawn
+	const M = m => { m.stencilWrite = true; m.stencilFunc = T.EqualStencilFunc; m.stencilRef = 0; m.stencilZPass = T.KeepStencilOp; mats.push(m); return m; };
+	const basic = o => M(new T.MeshBasicMaterial(o)), toon = o => M(new T.MeshLambertMaterial(o));
+
+	/* ---------- painted textures ---------- */
+	function paint(w, h, f, wrap) {
+		const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h);
+		const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (wrap) t.wrapS = t.wrapT = T.RepeatWrapping; return t;
+	}
+	const tileTex = paint(128, 128, (g, s) => {
+		g.fillStyle = '#e6d9b8'; g.fillRect(0, 0, s, s); g.fillStyle = '#fff8e6'; g.beginPath(); g.roundRect(3, 3, s - 6, s - 6, 9); g.fill();
+		g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.moveTo(9, s - 12); g.lineTo(9, 9); g.lineTo(s - 12, 9); g.stroke();
+		g.strokeStyle = '#efe2c2'; g.beginPath(); g.moveTo(s - 8, 14); g.lineTo(s - 8, s - 8); g.lineTo(14, s - 8); g.stroke();
+	});
+	const slateTex = paint(128, 128, (g, s) => {
+		g.fillStyle = '#434d69'; g.fillRect(0, 0, s, s); g.fillStyle = '#5c6887'; g.fillRect(2, 2, s - 4, s - 4);
+		g.fillStyle = '#65718f'; g.fillRect(2, 2, s - 4, 3); g.fillRect(2, 2, 3, s - 4);
+		for (const x of [20, s - 20]) for (const y of [20, s - 20]) { g.fillStyle = '#4a5571'; g.beginPath(); g.arc(x + 1, y + 2, 7, 0, 7); g.fill(); g.fillStyle = '#727f9f'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+	});
+	const skyTex = paint(128, 128, (g, s) => { g.fillStyle = '#86bfe4'; g.fillRect(0, 0, s, s); g.fillStyle = '#93c9ea'; g.fillRect(1.5, 1.5, s - 3, s - 3); g.fillStyle = '#9dd0ef'; g.beginPath(); g.roundRect(10, 10, s - 20, s - 20, 14); g.fill(); });
+	const lampTex = paint(64, 64, (g, s) => { g.fillStyle = '#93c9ea'; g.fillRect(0, 0, s, s); g.fillStyle = '#fffbe8'; g.beginPath(); g.roundRect(7, 7, s - 14, s - 14, 12); g.fill(); });
+	const glassTex = paint(128, 128, (g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = 'rgba(150,215,255,.13)'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(255,255,255,.32)'; g.lineWidth = 3; g.strokeRect(1, 1, s - 2, s - 2); g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 7; g.beginPath(); g.moveTo(26, 96); g.lineTo(96, 26); g.stroke(); });
+	const barTex = paint(16, 64, (g, w, h) => { g.fillStyle = 'rgba(255,255,255,.38)'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h * .55); }, true);
+	const boxTex = paint(128, 128, (g, s) => {
+		g.fillStyle = '#2f9e44'; g.fillRect(0, 0, s, s); g.fillStyle = '#69db7c'; g.beginPath(); g.roundRect(9, 9, s - 18, s - 18, 16); g.fill();
+		g.fillStyle = '#1b4d28'; for (const x of [46, 82]) { g.beginPath(); g.arc(x, 54, 7, 0, 7); g.fill(); } g.strokeStyle = '#1b4d28'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(64, 66, 19, .3, Math.PI - .3); g.stroke();
+	});
+	const blobTex = paint(64, 64, (g, s) => { const q = g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(10,14,30,.6)'); q.addColorStop(.5, 'rgba(10,14,30,.38)'); q.addColorStop(1, 'rgba(10,14,30,0)'); g.fillStyle = q; g.fillRect(0, 0, s, s); });
+
+	/* ---------- shared shapes ---------- */
+	const rounded = (w, h, d, r) => { const s = new T.Shape(), x = w / 2 - r * .35, y = h / 2 - r * .35, q = r; s.moveTo(-x + q, -y); s.lineTo(x - q, -y); s.quadraticCurveTo(x, -y, x, -y + q); s.lineTo(x, y - q); s.quadraticCurveTo(x, y, x - q, y); s.lineTo(-x + q, y); s.quadraticCurveTo(-x, y, -x, y - q); s.lineTo(-x, -y + q); s.quadraticCurveTo(-x, -y, -x + q, -y); const b = r * .35, g = new T.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 4, curveSegments: 7 }); g.translate(0, 0, -(d - 2 * b) / 2); return g; };
+	const starShape = (r, depth) => { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? r * .47 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: r * .1, bevelThickness: r * .1, bevelSegments: 2 }); g.translate(0, 0, -depth / 2); return g; };
+	const cyl = new T.CylinderGeometry(1, 1, 1, 20), ball = new T.SphereGeometry(1, 18, 12), cube = new T.BoxGeometry(1, 1, 1), plane = new T.PlaneGeometry(1, 1), beamGeo = new T.CylinderGeometry(1, 1, 1, 10, 1, true); beamGeo.rotateX(Math.PI / 2); beamGeo.translate(0, 0, .5);
+	const bodyGeo = rounded(.64, 1.02, .52, .22), starGeo = starShape(.26, .07), bigStar = starShape(.34, .1), smile = new T.TorusGeometry(.1, .018, 6, 14, Math.PI - .6); smile.rotateZ(Math.PI + .3);
+	const mesh = (g, m, x, y, z, sx, sy, sz) => { const q = new T.Mesh(g, m); q.position.set(x || 0, y || 0, z || 0); if (sx != null) q.scale.set(sx, sy == null ? sx : sy, sz == null ? sx : sz); return q; };
+	const flat = c => toon({ color: c }), glow = c => basic({ color: c });
+	const mDark = flat('#39415a'), mGrey = flat('#8d97ad'), mWhite = flat('#ffffff'), mBlack = flat('#20242f'), mAnt = glow('#ff922b');
+
+	/* ---------- portals ---------- */
+	const clipV = '#include <clipping_planes_pars_vertex>\n', clipF = '#include <clipping_planes_pars_fragment>\n';
+	const portalMat = (c, fill) => M(new T.ShaderMaterial({ clipping: true, transparent: true, depthWrite: false, uniforms: { col: { value: new T.Color(c) }, time: { value: 0 }, fill: { value: fill } },
+		vertexShader: clipV + 'varying vec2 q; void main(){ q = position.xy * vec2(1.6, 2.5); vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}',
+		fragmentShader: clipF + `uniform vec3 col; uniform float time, fill; varying vec2 q;
+			void main(){
+				#include <clipping_planes_fragment>
+				float a = atan(q.y, q.x), d = (length(q / vec2(.56, .96)) - 1.) * .56;
+				float wob = .012 * sin(a * 5. + time * 3.) + .008 * sin(a * 9. - time * 4.);
+				float ring = smoothstep(.085 + wob, .045, abs(d - .045)), halo = exp(-max(d, 0.) * 11.) * step(0., d) * .55;
+				float inside = smoothstep(.02, -.02, d), swirl = .5 + .5 * sin(a * 3. + length(q) * 9. - time * 2.5);
+				vec3 c = mix(col, vec3(1.), ring * smoothstep(.04, .0, abs(d - .02)) * .7);
+				float al = max(max(ring, halo), inside * fill);
+				if (inside * fill > ring) c = mix(col * .35, col * .9, swirl * .6 + .2);
+				gl_FragColor = vec4(c, al);
+				#include <colorspace_fragment>
+			}` }));
+	const oval = new T.CircleGeometry(1, 40); oval.scale(.56, .96, 1);
+	const markIn = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }); markIn.stencilWrite = true; markIn.stencilFunc = T.EqualStencilFunc; markIn.stencilZPass = T.IncrementStencilOp;
+	const markOut = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }); markOut.stencilWrite = true; markOut.stencilFunc = T.EqualStencilFunc; markOut.stencilZPass = T.DecrementStencilOp;
+	const markZ = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: true, depthFunc: T.AlwaysDepth }); markZ.stencilWrite = true; markZ.stencilFunc = T.EqualStencilFunc;
+	const wipeMat = new T.ShaderMaterial({ colorWrite: false, depthWrite: true, depthFunc: T.AlwaysDepth, vertexShader: 'void main(){ gl_Position = vec4(position.xy * 2., 1., 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.); }' }); wipeMat.stencilWrite = true; wipeMat.stencilFunc = T.EqualStencilFunc;
+	const markScene = new T.Scene(), markMesh = new T.Mesh(oval, markIn), wipeScene = new T.Scene(), wipe = new T.Mesh(plane, wipeMat);
+	markMesh.frustumCulled = wipe.frustumCulled = false; markMesh.matrixAutoUpdate = false; markScene.add(markMesh); wipeScene.add(wipe); markScene.matrixWorldAutoUpdate = false;
+	const doors = {};
+	for (const k in COL) {
+		const g = new T.Group(), ring = new T.Mesh(plane.clone().scale(1, 1, 1), portalMat(COL[k], 0)); ring.scale.set(1.6, 2.5, 1); ring.material.uniforms.fill.value = 0;
+		ring.renderOrder = 5; g.add(ring); g.visible = false; doors[k] = { g, ring, m: new T.Matrix4(), box: null };
+	}
+
+	/* ---------- the room ---------- */
+	const water = M(new T.ShaderMaterial({ clipping: true, uniforms: { time: { value: 0 } },
+		vertexShader: clipV + 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; vec4 mvPosition = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}',
+		fragmentShader: clipF + `uniform float time; varying vec3 w;
+			void main(){
+				#include <clipping_planes_fragment>
+				vec2 p = w.xz; float t = time * .8;
+				float a = sin(p.x * 2.1 + t + sin(p.y * 1.7 - t)) + sin(p.y * 2.6 - t * 1.3 + sin(p.x * 1.3 + t * .7));
+				float line = smoothstep(.16, .04, abs(a)), deep = .5 + .25 * a;
+				vec3 c = mix(vec3(.03, .22, .62), vec3(.10, .43, .88), deep * .8); c = mix(c, vec3(.62, .88, 1.), line * .55);
+				gl_FragColor = vec4(c, 1.);
+				#include <colorspace_fragment>
+			}` }));
+	const mTile = basic({ map: tileTex, vertexColors: true }), mSlate = basic({ map: slateTex, vertexColors: true }), mSky = basic({ map: skyTex, vertexColors: true }), mLamp = basic({ map: lampTex });
+	const mGlass = basic({ map: glassTex, transparent: true, depthWrite: false });
+	const mBlob = basic({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+	const mBox = toon({ map: boxTex });
+	const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+	const sideOf = n => n[0] ? [[0, 0, -n[0]], [0, 1, 0]] : n[1] ? [[1, 0, 0], [0, 0, -n[1]]] : [[n[2], 0, 0], [0, 1, 0]]; // right and up, seen from in front
+
+	function bake(S) { // soft light: how much of each ceiling lamp and of the open room every corner can see
+		const { W, H, D, grid } = S, solid = (x, y, z) => { if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D) return true; const t = grid[x + W * (y + H * z)]; return t === WHITE || t === DARK || t === LAMP; };
+		function far(ox, oy, oz, dx, dy, dz, max) {
+			let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz), t = 0; const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ax = Math.abs(1 / dx), ay = Math.abs(1 / dy), az = Math.abs(1 / dz);
+			let mx = (dx > 0 ? x + 1 - ox : ox - x) * ax, my = (dy > 0 ? y + 1 - oy : oy - y) * ay, mz = (dz > 0 ? z + 1 - oz : oz - z) * az;
+			for (let i = 0; i < 90; i++) { if (mx < my && mx < mz) { t = mx; mx += ax; x += sx; } else if (my < mz) { t = my; my += ay; y += sy; } else { t = mz; mz += az; z += sz; } if (t >= max) return max; if (solid(x, y, z)) return t; }
+			return max;
+		}
+		const lamps = []; for (let i = 0; i < grid.length; i++) if (grid[i] === LAMP) { const x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H); if (!solid(x, y - 1, z)) lamps.push([x + .5, y - .02, z + .5]); }
+		const rays = []; for (let i = 0; i < 26; i++) { const u = (i + .5) / 26, r = Math.sqrt(u), a = i * 2.39996; rays.push([r * Math.cos(a) + .001, r * Math.sin(a) + .002, Math.sqrt(1 - u) + .01]); }
+		const memo = new Map();
+		const at = (p, n, inner) => { // inner: a point just inside the face, so rays never start on an edge
+			const key = p.map(v => Math.round(v * 4)).join() + n.join() + inner.map(v => Math.round(v * 8)).join(), old = memo.get(key); if (old) return old;
+			const [r, u] = sideOf(n), o = [0, 1, 2].map(i => p[i] + (inner[i] - p[i]) * .06 + n[i] * .015); let open = 0, lit = 0;
+			for (const q of rays) { const d = [0, 1, 2].map(i => r[i] * q[0] + u[i] * q[1] + n[i] * q[2] + 1e-6), f = far(o[0], o[1], o[2], d[0], d[1], d[2], 6); open += 1 - Math.exp(-f * .55); }
+			for (const l of lamps) { const d = V.sub(l, o), s = V.len(d), c = V.dot(d, n) / s; if (c <= .01) continue; const e = d.map(v => v / s + 1e-7); if (far(o[0], o[1], o[2], e[0], e[1], e[2], s - .1) < s - .15) continue; lit += c * (.35 + .65 * Math.abs(e[1])) / (5 + s * s * .3); }
+			const res = [open / rays.length, lit]; memo.set(key, res); return res;
+		};
+		return at;
+	}
+	function faces(S, want, see) { const out = []; for (let x = 0; x < S.W; x++) for (let y = 0; y < S.H; y++) for (let z = 0; z < S.D; z++) if (want(S.cell(x, y, z))) for (const n of DIRS) { const ax = x + n[0], ay = y + n[1], az = z + n[2]; if (ax < 0 || ay < 0 || az < 0 || ax >= S.W || ay >= S.H || az >= S.D) continue; if (see(S.cell(ax, ay, az))) out.push([x, y, z, n]); } return out; }
+	function geo(pos, uv, col) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); if (col) g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); return g; }
+	function blocks(list, light, N) {
+		const pos = [], uv = [], raw = [];
+		for (const [x, y, z, n] of list) {
+			const c = [x + .5 + n[0] * .5, y + .5 + n[1] * .5, z + .5 + n[2] * .5], [r, u] = sideOf(n), P = (a, b) => [0, 1, 2].map(i => c[i] + r[i] * (a - .5) + u[i] * (b - .5));
+			for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+				const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [a / N, b / N]), L = light ? q.map(([a, b]) => light(P(a, b), n, c)) : null;
+				const flip = L && L[0][0] + L[2][0] + L[0][1] * 4 + L[2][1] * 4 < L[1][0] + L[3][0] + L[1][1] * 4 + L[3][1] * 4;
+				for (const k of flip ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3]) { pos.push(...P(...q[k])); uv.push(...q[k]); if (L) raw.push(L[k][0], L[k][1]); }
+			}
+		}
+		return { pos, uv, raw };
+	}
+
+	let scene, S = null, items = {}, first = [];
+	const sun = new T.HemisphereLight('#ffffff', '#a9b0d0', 2.9), key = new T.DirectionalLight('#fff3d6', 1.5); key.position.set(.4, 1, .55);
+
+	function robot(skin, keys) {
+		const g = new T.Group(), body = new T.Group(), main = flat(skin[0]), trim = flat(skin[1]);
+		body.add(mesh(bodyGeo, main, 0, .08, 0)); body.add(mesh(cyl, mGrey, 0, .68, 0, .018, .16, .018)); body.add(mesh(ball, mAnt, 0, .79, 0, .06));
+		const pupils = new T.Group();
+		for (const s of [-1, 1]) { body.add(mesh(ball, mWhite, s * .14, .25, -.23, .125, .125, .06)); pupils.add(mesh(ball, mBlack, s * .14, .25, -.28, .055, .055, .025)); body.add(mesh(ball, trim, s * .37, -.02, 0, .085, .13, .1)); }
+		const mouth = mesh(smile, mBlack, 0, .08, -.262); body.add(mouth, pupils);
+		const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, -.08, .07, .3, .07)); gun.children[0].rotation.x = Math.PI / 2; const tip = glow(COL[keys[0]]); const t = mesh(cyl, tip, 0, 0, -.24, .075, .04, .075); t.rotation.x = Math.PI / 2; gun.add(t); gun.position.set(.42, -.02, -.16); body.add(gun);
+		const feet = [-1, 1].map(s => { const f = mesh(rounded(.22, .2, .32, .09), trim, s * .16, -.7, -.03); g.add(f); return f; });
+		const legs = [-1, 1].map(s => { const f = mesh(cyl, mDark, s * .16, -.53, 0, .05, .3, .05); g.add(f); return f; });
+		g.add(body); return { g, body, pupils, feet, legs, tip, gun };
+	}
+	const twin = q => { const c = q.clone(); c.matrixAutoUpdate = false; c.visible = false; return c; };
+
+	function wires(S) { // a dashed line along the floors and walls from each button and target to the gates it works
+		const face = (c, n) => c.join() + '|' + n.join(), hard = c => S.hard(S.cell(...c)), out = [];
+		const from = [...S.buttons.map(q => { const c = [Math.floor(q.p[0]), q.p[1] - 1, Math.floor(q.p[2])]; return { c, n: [0, 1, 0], ch: q.ch }; }), ...S.receivers.map(q => ({ c: q.cell, n: q.n, ch: q.ch }))];
+		for (const s of from) for (const g of S.gates.filter(g => g.ch.includes(s.ch))) {
+			const lo = g.a.map(Math.floor), hi = g.b.map(v => Math.ceil(v) - 1), near = c => c.every((v, i) => v >= lo[i] - (i === g.axis ? 0 : 1) && v <= hi[i] + (i === g.axis ? 0 : 1));
+			const seen = new Map([[face(s.c, s.n), { c: s.c, n: s.n, d: 0, from: null }]]), open = [seen.get(face(s.c, s.n))]; let end = null;
+			while (open.length) {
+				open.sort((a, b) => a.d - b.d); const f = open.shift(); if (f.gone) continue; f.gone = true;
+				const air = V.add(f.c, f.n); if (near(air)) { end = f; break; }
+				for (const t of DIRS) {
+					if (V.dot(t, f.n)) continue;
+					const a = V.add(air, t), b = V.add(f.c, t); let c, n;
+					if (hard(a)) { c = a; n = V.mul(t, -1); } else if (hard(b)) { c = b; n = f.n; } else { c = f.c; n = t; }
+					const type = S.cell(...c); if (type === GLASS || c.some((v, i) => v < 0 || v >= [S.W, S.H, S.D][i])) continue;
+					const d = f.d + 1 + (type === WHITE ? 2 : 0) + (f.t && V.dot(f.t, t) < .5 ? .3 : 0) + (S.cell(...V.add(c, n)) === WATER ? 6 : 0), k = face(c, n), old = seen.get(k);
+					if (old && old.d <= d) continue; const q = { c, n, d, from: f, t }; seen.set(k, q); open.push(q);
+				}
+			}
+			if (!end) continue;
+			const path = []; for (let f = end; f; f = f.from) path.unshift(f);
+			const pos = [], uv = [], w = .07, rib = (a, b, n) => { const s = V.mul(V.norm(V.cross(V.sub(b, a), n)), w), q = [V.sub(a, s), V.add(a, s), V.add(b, s), V.sub(b, s)].map(p => V.add(p, V.mul(n, .012))); for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(0, 0); } };
+			for (let i = 0; i + 1 < path.length; i++) {
+				const a = path[i], b = path[i + 1], ca = V.add(V.add(a.c, [.5, .5, .5]), V.mul(a.n, .5)), cb = V.add(V.add(b.c, [.5, .5, .5]), V.mul(b.n, .5)), m = V.add(ca, V.mul(b.t, .5));
+				const dash = (p, q, n) => { for (const [u0, u1] of [[.08, .42], [.58, .92]]) rib(V.add(p, V.mul(V.sub(q, p), u0)), V.add(p, V.mul(V.sub(q, p), u1)), n); };
+				if (i || S.receivers.every(r => r.cell !== s.c)) dash(ca, m, a.n); dash(m, cb, b.n);
+			}
+			if (!pos.length) continue;
+			const mat = basic({ color: '#7d88a3', side: T.DoubleSide }), me = new T.Mesh(geo(pos, uv), mat); out.push({ me, mat, ch: s.ch });
+		}
+		return out;
+	}
+
+	const temp = []; // materials made for one room, let go with it
+	function build(sim) {
+		if (scene) scene.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
+		while (temp.length) { const m = temp.pop(); m.dispose(); mats.splice(mats.indexOf(m), 1); }
+		const mark = mats.length; S = sim; scene = new T.Scene(); scene.matrixWorldAutoUpdate = false; scene.add(sun, key, key.target); first = [];
+		const see = t => t === AIR || t === GLASS || t === WATER, light = bake(S), own = m => { m.userData.own = true; scene.add(m); return m; };
+		const edge = f => f[0] === 0 || f[2] === 0 || f[0] === S.W - 1 || f[2] === S.D - 1 || f[1] === S.H - 1, dark = faces(S, q => q === DARK, see); // the outer walls and ceiling are painted like the sky in the 2D game
+		const parts = [[faces(S, q => q === WHITE, see), mTile], [dark.filter(f => !edge(f)), mSlate], [dark.filter(edge), mSky]].map(([f, m]) => [blocks(f, light, 2), m]);
+		const all = []; for (const [p] of parts) for (let i = 1; i < p.raw.length; i += 2) all.push(p.raw[i]); all.sort((a, b) => a - b);
+		const top = all[Math.floor(all.length * .93)] || 1;
+		for (const [p, m] of parts) { const col = []; for (let i = 0; i < p.raw.length; i += 2) { const a = Math.pow(p.raw[i], 1.25), l = Math.min(1.25, p.raw[i + 1] / top); col.push(a * .56 + l * .56, a * .58 + l * .52, a * .66 + l * .43); } if (p.pos.length) own(new T.Mesh(geo(p.pos, p.uv, col), m)); }
+		const lm = blocks(faces(S, q => q === LAMP, see), null, 1); if (lm.pos.length) own(new T.Mesh(geo(lm.pos, lm.uv), mLamp));
+		const gl = blocks(faces(S, q => q === GLASS, t => t === AIR || t === WATER), null, 1); if (gl.pos.length) { const q = own(new T.Mesh(geo(gl.pos, gl.uv), mGlass)); q.renderOrder = 3; }
+		const wt = blocks(faces(S, q => q === WATER, t => t === AIR).filter(f => f[3][1] === 1), null, 1); if (wt.pos.length) { const q = own(new T.Mesh(geo(wt.pos, wt.uv), water)); q.position.y = -.22; }
+		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [] };
+		for (const w of items.wires) own(w.me);
+		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); scene.add(q.g, q.twin); items.bots.push(q); }
+		for (const b of S.boxes) { const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
+		for (const g of S.gates) {
+			const size = V.sub(g.b, g.a), long = g.axis === 1 ? 0 : 1, m = basic({ map: barTex.clone(), color: CH[g.ch[0]], transparent: true }); m.map.repeat.set(1, size[long] * 2.5); m.map.needsUpdate = true; if (g.axis === 1) m.map.rotation = Math.PI / 2;
+			const q = mesh(cube, m); q.renderOrder = 2; scene.add(q); items.gates.push({ q, size, long });
+		}
+		for (const b of S.buttons) { const m = toon({ color: CH[b.ch] }), g = new T.Group(); g.add(mesh(cyl, mGrey, 0, .025, 0, .68, .05, .68)); const top = mesh(cyl, m, 0, .11, 0, .54, .14, .54); g.add(top); g.position.set(...b.p); scene.add(g); items.buttons.push({ top, m }); }
+		for (const q of S.R.pads) { const g = new T.Group(), m = flat('#f06595'); g.add(mesh(cyl, mDark, 0, .02, 0, .85, .04, .85)); const top = new T.Group(); top.add(mesh(cyl, m, 0, .1, 0, .72, .1, .72), mesh(cyl, flat('#ffdeeb'), 0, .155, 0, .42, .02, .42)); g.add(top); g.position.set(...q.p); scene.add(g); items.pads.push({ top }); }
+		for (const e of S.R.exits) {
+			const c = EXIT[e.who == null ? 0 : e.who + 1], g = new T.Group(); g.add(mesh(cyl, flat(c), 0, .03, 0, .8, .06, .8), mesh(cyl, mWhite, 0, .035, 0, .62, .07, .62));
+			const m = M(new T.ShaderMaterial({ clipping: true, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { col: { value: new T.Color(c) }, time: { value: 0 }, on: { value: 0 } }, vertexShader: clipV + 'varying float h; varying vec3 o; void main(){ o = position; h = position.y + .5; vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}', fragmentShader: clipF + 'uniform vec3 col; uniform float time, on; varying float h; varying vec3 o; void main(){\n#include <clipping_planes_fragment>\nfloat r = .75 + .25 * sin(h * 18. - time * 4.); gl_FragColor = vec4(mix(col, vec3(1.), .25), (1. - h) * (1. - h) * r * (.42 + on * .2));\n#include <colorspace_fragment>\n}' }));
+			const col = mesh(new T.CylinderGeometry(1, 1, 1, 28, 1, true), m, 0, 1.25, 0, .74, 2.4, .74); col.geometry.userData = {}; col.userData.own = true; col.renderOrder = 4; const st = mesh(bigStar, glow(c), 0, 2.2, 0); g.add(col, st); g.position.set(...e.p); scene.add(g); items.exits.push({ g, m, st, who: e.who });
+		}
+		for (const s of S.stars) { const g = mesh(starGeo, toon({ color: '#ffd43b', emissive: '#8a6200' }), ...s.p); scene.add(g); items.stars.push(g); }
+		const stand = (q, c, n) => { q.position.set(...c); q.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...n)); };
+		for (const e of S.R.emitters) { const g = new T.Group(); g.add(mesh(cyl, mDark, 0, .08, 0, .36, .16, .36), mesh(cyl, flat('#ffa94d'), 0, .17, 0, .25, .08, .25), mesh(cyl, glow('#ffffff'), 0, .2, 0, .12, .06, .12)); stand(g, V.add(V.add(e.cell, [.5, .5, .5]), V.mul(e.dir, .5)), e.dir); scene.add(g); }
+		for (const r of S.receivers) { const g = new T.Group(), m = basic({ color: '#2b3040' }), rim = basic({ color: CH[r.ch] }); g.add(mesh(cyl, mDark, 0, .04, 0, .5, .08, .5), mesh(cyl, rim, 0, .07, 0, .42, .08, .42), mesh(cyl, m, 0, .09, 0, .3, .08, .3)); stand(g, r.c, r.n); scene.add(g); items.targets.push({ m, rim, ch: r.ch }); }
+		const core = basic({ color: '#fff3d0' }), halo = basic({ color: '#ff9a2e', transparent: true, opacity: .32, depthWrite: false, blending: T.AdditiveBlending });
+		for (let i = 0; i < 16; i++) { const g = new T.Group(); const a = new T.Mesh(beamGeo, core), b = new T.Mesh(beamGeo, halo); a.scale.set(.035, .035, 1); b.scale.set(.11, .11, 1); b.renderOrder = 4; g.add(a, b); g.visible = false; scene.add(g); items.beams.push(g); }
+		for (let i = 0; i < S.players.length + S.boxes.length; i++) { const q = mesh(plane, mBlob); q.rotation.x = -Math.PI / 2; q.renderOrder = 1; scene.add(q); items.blobs.push(q); }
+		for (let i = 0; i < 2; i++) { const m = basic({ color: S.players[i] && S.players[i].who != null ? SKIN[i + 1][0] : '#ffd43b', transparent: true, opacity: .9, depthTest: false }), g = new T.Group(); g.add(mesh(new T.TorusGeometry(.35, .045, 8, 28), m), mesh(ball, m, 0, 0, 0, .09)); g.children[0].userData.own = true; g.visible = false; g.renderOrder = 9; scene.add(g); items.pings.push(g); }
+		for (let i = 0; i < 6; i++) { const m = basic({ color: '#fff', transparent: true, depthWrite: false }), q = new T.Mesh(beamGeo, m); q.visible = false; q.renderOrder = 6; scene.add(q); items.tracers.push({ q, m, t: 0 }); }
+		for (const k in doors) scene.add(doors[k].g);
+		scene.add(bits); live.length = 0;
+		temp.push(...mats.slice(mark));
+	}
+
+	/* ---------- confetti, sparks and splashes ---------- */
+	const NB = 420, bits = new T.InstancedMesh(new T.BoxGeometry(.09, .09, .02), basic({ color: '#fff' }), NB), live = []; bits.frustumCulled = false; bits.setColorAt(0, new T.Color('#fff'));
+	function burst(p, n, cols, speed, up, size, life) { for (let i = 0; i < n && live.length < NB; i++) { const a = Math.random() * 6.3, b = Math.random() * 2 - 1, s = speed * (.4 + Math.random() * .8), c = Math.sqrt(1 - b * b); live.push({ p: p.slice(), v: [Math.cos(a) * c * s, b * s + (up || 0) * (.5 + Math.random()), Math.sin(a) * c * s], c: cols[i % cols.length], r: Math.random() * 6, w: Math.random() * 14 - 7, t: 0, life: (life || .8) * (.6 + Math.random() * .7), size: size || 1 }); } }
+	const PARTY = ['#ffd43b', '#ff6b6b', '#4dabf7', '#51cf66', '#f783ac', '#b197fc'];
+	function fx(e) {
+		if (e.t === 'shot') { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1; q.m.color.set(COL[e.k]); q.q.position.set(...e.from); q.q.lookAt(...e.to); const l = V.len(V.sub(e.to, e.from)); q.len = l; if (!e.ok) burst(e.to, 9, ['#aab3c5', '#6a7594'], 2.4, 1, .8, .45); }
+		if (e.t === 'open') burst(V.add(e.p, V.mul(e.n, .1)), 26, [COL[e.k], '#ffffff'], 3.4, 0, .9, .5);
+		if (e.t === 'pass') { burst(e.p, 12, [COL[e.b]], 2.6, 0, .8, .5); }
+		if (e.t === 'splash') burst(e.p, 40, ['#4dabf7', '#a5d8ff', '#e7f5ff'], 3.2, 5, 1.2, .9);
+		if (e.t === 'star') burst(e.p, 24, ['#ffd43b', '#fff3bf'], 3, 1.5, 1, .7);
+		if (e.t === 'pad') burst(e.p, 14, ['#f06595', '#ffdeeb'], 3, 3, 1, .5);
+		if (e.t === 'lit') burst(e.p, 20, ['#ffe066', '#ffa94d'], 2.5, 0, 1, .6);
+		if (e.t === 'back') burst(e.p, 16, ['#69db7c', '#d3f9d8'], 2, 1, 1, .6);
+		if (e.t === 'win') for (const p of S.players) burst(V.add(p.p, [0, 1, 0]), 110, PARTY, 5, 5, 1.7, 2.2);
+	}
+
+	/* ---------- each frame ---------- */
+	const m4 = new T.Matrix4(), q4 = new T.Quaternion(), v3 = new T.Vector3(), one = new T.Vector3(1, 1, 1), tint = new T.Color();
+	const throughMatrix = (A, B, out) => { const q = S.turn(A, B), off = V.sub(B.c, V.qrot(q, A.c)); return out.compose(v3.set(...off), q4.set(...q), one); };
+	const FLAT = { x: new T.Vector3(), y: new T.Vector3(), z: new T.Vector3() };
+	function sync(dt, time) {
+		water.uniforms.time.value = time;
+		for (const k in doors) {
+			const d = doors[k], P = S.portals[k]; d.g.visible = !!P; if (!P) { d.P = null; continue; }
+			const s = Math.min(1, P.age * 7), pop = P.age < .35 ? 1 + .12 * Math.sin(P.age * 9) : 1; d.P = P; d.s = s;
+			m4.makeBasis(FLAT.x.set(...P.r), FLAT.y.set(...P.up), FLAT.z.set(...P.n)); d.g.quaternion.setFromRotationMatrix(m4); d.g.position.set(...V.add(P.c, V.mul(P.n, .01))); d.g.scale.setScalar(Math.max(.01, s * pop));
+			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
+		}
+		S.players.forEach((p, i) => {
+			const q = items.bots[i], sp = Math.hypot(p.v[0], p.v[2]), w = p.walk * 2.6, air = !p.ground; q.g.position.set(...p.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), p.yaw);
+			const lift = air ? 0 : Math.min(1, sp / 3); q.body.position.y = lift * Math.abs(Math.sin(w)) * .05; q.body.rotation.x = V.clamp(p.pitch * .25, -.3, .3) - lift * .06; q.body.rotation.z = Math.sin(w) * .05 * lift;
+			q.feet.forEach((f, n) => { const a = w + n * Math.PI; f.position.z = -.03 - Math.cos(a) * .2 * lift; f.position.y = -.7 + Math.max(0, Math.sin(a)) * .13 * lift - (air ? .03 : 0); f.rotation.x = air ? .5 : 0; q.legs[n].position.z = f.position.z * .5; });
+			q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8;
+		});
+		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); });
+		S.gates.forEach((g, i) => { const { q, size, long } = items.gates[i], left = Math.max(.001, 1 - g.open), s = size.slice(), c = V.mul(V.add(g.a, g.b), .5); s[long] *= left; c[long] = g.a[long] + s[long] / 2; if (g.axis === 1) c[1] -= .01; q.visible = g.open < .99; q.position.set(...c); q.scale.set(...s); });
+		S.buttons.forEach((b, i) => { const q = items.buttons[i]; q.top.position.y += ((b.down ? .055 : .11) - q.top.position.y) * Math.min(1, dt * 20); q.m.emissive.set(b.down ? CH[b.ch] : '#000'); q.m.emissiveIntensity = .5; });
+		S.R.pads.forEach((p, i) => { const t = p.t || 0; items.pads[i].top.position.y = Math.sin(t * 12) * t * .12; });
+		items.exits.forEach((e, i) => { const x = S.R.exits[i], on = S.players.some(p => p.done && (e.who == null || p.who === e.who || p.who == null)); e.m.uniforms.time.value = time; e.m.uniforms.on.value += ((on ? 1.6 : 0) - e.m.uniforms.on.value) * Math.min(1, dt * 8); e.st.rotation.y = time * (on ? 5 : 1.4); e.st.position.y = 2.2 + Math.sin(time * 2 + x.p[0]) * .07; });
+		items.stars.forEach((s, i) => { s.visible = !S.stars[i].got; s.rotation.y = time * 2 + i; s.position.y = S.stars[i].p[1] + Math.sin(time * 2.4 + i) * .08; });
+		items.wires.forEach(w => w.mat.color.set(S.on[w.ch] ? CH[w.ch] : '#7d88a3'));
+		items.targets.forEach((r, i) => { const l = S.receivers[i].lit; r.m.color.set(l ? '#fff3bf' : '#2b3040'); r.rim.color.set(l ? '#ffe066' : CH[r.ch]); });
+		items.beams.forEach((g, i) => { const b = S.beams[i]; g.visible = !!b; if (!b) return; g.position.set(...b.a); g.lookAt(...b.b); g.scale.z = Math.max(.01, V.len(V.sub(b.b, b.a))); });
+		[...S.players, ...S.boxes].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
+		items.pings.forEach((g, i) => { const p = S.pings.find(q => q.i === i); g.visible = !!p; if (p) { g.position.set(...p.p); g.userData.size = 1 + .25 * Math.sin(time * 9); } });
+		for (const q of items.tracers) { q.t = Math.max(0, q.t - dt * 6); q.q.visible = q.t > 0; q.m.opacity = q.t; q.q.scale.set(.03 * q.t + .005, .03 * q.t + .005, q.len || 1); }
+		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= 9 * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
+		bits.count = live.length; live.forEach((b, i) => { q4.setFromAxisAngle(v3.set(.6, .5, .62).normalize(), b.r); const s = b.size * Math.min(1, (b.life - b.t) * 4); m4.compose(FLAT.x.set(...b.p), q4, FLAT.y.set(s, s, s)); bits.setMatrixAt(i, m4); bits.setColorAt(i, tint.set(b.c)); }); bits.instanceMatrix.needsUpdate = true; if (bits.instanceColor) bits.instanceColor.needsUpdate = true;
+		scene.updateMatrixWorld(true);
+		// Halfway through a portal, a body shows on both sides: a twin stands at the other end.
+		const pairs = [...S.players.map((p, i) => [p, items.bots[i]]), ...S.boxes.map((b, i) => [b, items.boxes[i]])];
+		for (const [b, q] of pairs) {
+			q.twin.visible = false; const main = q.g;
+			for (const k in S.portals) { const A = S.portals[k], B = S.linked(k); if (!A || !B || (b.pop || 0) > 0) continue; const d = V.sub(b.p, A.c), e = Math.abs(V.dot(b.h, A.n)) + .2; if (Math.abs(V.dot(d, A.n)) > e || Math.abs(V.dot(d, A.r)) > PW + .1 || Math.abs(V.dot(d, A.up)) > PH + .1) continue; q.twin.copy(main, false); q.twin.matrixAutoUpdate = false; if (b.player) q.twin.children.forEach((c, i) => copyPose(main.children[i], c)); q.twin.visible = true; q.twin.matrix.copy(throughMatrix(A, B, m4)).multiply(main.matrixWorld); q.twin.updateMatrixWorld(true); break; }
+		}
+	}
+	function copyPose(a, b) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); a.children.forEach((c, i) => copyPose(c, b.children[i])); }
+
+	const cams = Array.from({ length: 8 }, () => { const c = new T.PerspectiveCamera(70, 1, .01, 120); c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; return c; });
+	const setCam = (c, m) => { c.matrixWorld.copy(m); c.matrixWorldInverse.copy(m).invert(); };
+	const corner = new T.Vector4(), vp = new T.Matrix4(), stats = { passes: 0 };
+	function bounds(P, cam) { // the part of the screen a portal covers, or null when none
+		vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); let x0 = 9, y0 = 9, x1 = -9, y1 = -9, behind = 0;
+		for (let i = 0; i < 4; i++) { const c = V.add(V.add(P.c, V.mul(P.r, (i & 1 ? PW : -PW))), V.mul(P.up, (i & 2 ? PH : -PH))); corner.set(c[0], c[1], c[2], 1).applyMatrix4(vp); if (corner.w < .02) { behind++; continue; } const x = corner.x / corner.w, y = corner.y / corner.w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+		if (behind === 4) return null; if (behind) return [-1, -1, 1, 1]; return [x0, y0, x1, y1];
+	}
+	const meet = (a, b) => { const r = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]; return r[2] - r[0] > .002 && r[3] - r[1] > .002 ? r : null; };
+	const me = new T.Vector3();
+	function pass(level, area, exit, who, max) {
+		const cam = cams[level], list = []; me.setFromMatrixPosition(cam.matrixWorld); const eye = [me.x, me.y, me.z]; stats.passes++;
+		const plane = exit ? new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(...exit.n), new T.Vector3(...V.add(exit.c, V.mul(exit.n, .03)))) : NEVER;
+		for (const k in doors) {
+			const d = doors[k]; if (!d.P || !d.linked || d.P === exit) continue; const side = V.dot(V.sub(eye, d.P.c), d.P.n); if (side <= 0) continue;
+			if (exit && V.dot(V.sub(d.P.c, exit.c), exit.n) < -.5) continue;
+			const b = bounds(d.P, cam), r = b && meet(b, area); if (r) list.push({ d, r, dist: V.len(V.sub(d.P.c, eye)) });
+		}
+		list.sort((a, b) => b.dist - a.dist);
+		const deep = level < max;
+		if (deep) for (const { d, r } of list) {
+			const B = S.linked(d.P.k); markMesh.matrixWorld.copy(d.g.matrixWorld); R.clippingPlanes = [NEVER];
+			markIn.stencilRef = level; markMesh.material = markIn; R.render(markScene, cam);
+			wipeMat.stencilRef = level + 1; R.render(wipeScene, cam);
+			const next = cams[level + 1]; next.projectionMatrix.copy(cam.projectionMatrix); next.projectionMatrixInverse.copy(cam.projectionMatrixInverse); next.fov = cam.fov;
+			setCam(next, throughMatrix(d.P, B, new T.Matrix4()).multiply(cam.matrixWorld)); pass(level + 1, r, B, who, max);
+			markOut.stencilRef = level + 1; markMesh.material = markOut; markMesh.matrixWorld.copy(d.g.matrixWorld); R.clippingPlanes = [NEVER]; R.render(markScene, cam);
+		}
+		if (deep) for (const { d } of list) { markZ.stencilRef = level; markMesh.material = markZ; markMesh.matrixWorld.copy(d.g.matrixWorld); R.clippingPlanes = [NEVER]; R.render(markScene, cam); }
+		for (const m of mats) m.stencilRef = level;
+		for (const k in doors) doors[k].ring.material.uniforms.fill.value = !doors[k].linked || !deep || doors[k].s < .99 && false ? 1 : 0;
+		const mine = who == null ? null : items.bots[who], seen = mine && [mine.g.visible, mine.twin.visible]; if (mine) { mine.g.visible = level > 0; mine.twin.visible = level > 0 && seen[1]; }
+		for (const g of items.pings) if (g.visible) { const s = Math.max(1, V.len(V.sub(eye, g.position.toArray())) * .07) * (g.userData.size || 1); g.quaternion.setFromRotationMatrix(cam.matrixWorld); g.scale.setScalar(s); g.updateMatrixWorld(true); }
+		R.clippingPlanes = [plane]; R.render(scene, cam);
+		if (mine) { mine.g.visible = true; mine.twin.visible = seen[1]; }
+	}
+
+	/* ---------- your own launcher, in the corner of your view ---------- */
+	const handScene = new T.Scene(), handCam = new T.PerspectiveCamera(55, 1, .01, 10), hands = [];
+	handScene.add(new T.HemisphereLight('#ffffff', '#8b93b8', 2.4)); { const l = new T.DirectionalLight('#fff3d6', 1.6); l.position.set(-.4, 1, .6); handScene.add(l); }
+	const round = new T.CylinderGeometry(1, 1, 1, 40), plain = o => new T.MeshLambertMaterial(o);
+	for (let i = 0; i < 3; i++) {
+		const g = new T.Group(), skin = SKIN[i], tube = mesh(round, plain({ color: '#5d6985' }), 0, 0, -.12, .036, .3, .036), rim = new T.MeshBasicMaterial({ color: '#fff' }), ring = mesh(new T.TorusGeometry(.038, .011, 10, 36), rim, 0, 0, -.27), core = mesh(round, rim, 0, 0, -.262, .02, .03, .02); tube.rotation.x = core.rotation.x = Math.PI / 2;
+		const arm = mesh(round, plain({ color: skin[0] }), 0, 0, .29, .05, .56, .05), cuff = mesh(round, plain({ color: skin[1] }), 0, 0, .01, .056, .05, .056); cuff.rotation.x = arm.rotation.x = Math.PI / 2; const lamps = [-1, 1].map(s => { const m = new T.MeshBasicMaterial({ color: '#fff' }); g.add(mesh(ball, m, s * .02, .036, -.07, .011)); return m; });
+		g.add(tube, ring, core, arm, cuff); g.visible = false; g.scale.setScalar(.72); handScene.add(g); hands.push({ g, rim, lamps });
+	}
+	function hand(p, aspect) {
+		const h = hands[p.who == null ? 0 : p.who + 1], b = p.walk * 2.6, sp = p.ground ? Math.min(1, Math.hypot(p.v[0], p.v[2]) / PB.RUN) : 0; for (const q of hands) q.g.visible = q === h;
+		p.lower = (p.lower || 0) + ((p.hold ? 1 : 0) - (p.lower || 0)) * .2; h.g.position.set(.2 * Math.min(1.5, Math.max(.8, aspect)) + Math.sin(b / 2) * .006 * sp, -.2 + Math.abs(Math.cos(b / 2)) * .007 * sp - p.lower * .4 + V.clamp(-p.v[1] * .002, -.02, .03), -.62 + p.flash * .07); h.g.rotation.set(.1 + p.flash * .2, .2, 0);
+		h.rim.color.set(COL[p.last || p.keys[0]]); h.lamps[0].color.set(COL[p.keys[0]]); h.lamps[1].color.set(COL[p.keys[1]]);
+		handCam.aspect = aspect; handCam.updateProjectionMatrix(); R.clippingPlanes = []; R.clearDepth(); R.render(handScene, handCam);
+	}
+
+	/* ---------- one picture ---------- */
+	const api = { stats, R, build, fx, sync, COL, burst, scale: 1, deep: 3,
+		size(w, h, dpr) { R.setPixelRatio(dpr); R.setSize(w, h, false); },
+		// views: [{ x, y, w, h, fov, who, pos, quat }] in page pixels from the top left
+		draw(views, H) {
+			stats.passes = 0; R.setScissorTest(false); R.setClearColor('#10141f'); R.clear(true, true, true); R.setScissorTest(true);
+			for (const v of views) {
+				R.setViewport(v.x, H - v.y - v.h, v.w, v.h); R.setScissor(v.x, H - v.y - v.h, v.w, v.h);
+				const c = cams[0]; c.fov = v.fov; c.aspect = v.w / v.h; c.updateProjectionMatrix(); m4.compose(v3.set(v.pos[0] + 1.3e-4, v.pos[1] + 1.7e-4, v.pos[2] + 1.1e-4), q4.set(...v.quat), one); setCam(c, m4); // a hair off the grid: a corner at exactly zero depth can drop a whole triangle
+				R.clear(false, true, true); pass(0, [-1, -1, 1, 1], null, v.who, v.deep != null ? v.deep : api.deep); if (v.who != null) hand(S.players[v.who], v.w / v.h);
+			}
+			R.setScissorTest(false);
+		} };
+	return api;
+};
+})();
