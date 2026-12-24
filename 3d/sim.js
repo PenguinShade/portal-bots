@@ -5,7 +5,8 @@
 const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5; // WHITE takes portals; light and shots go through GLASS
 const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60;
 const PW = .6, PH = 1; // half width and half height of a portal
-const BODY = [.35, .8, .35], BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
+const BODY = [.35, .8, .35], LOW = [.35, .45, .35], EYE_LOW = .3, SLOW = .5; // standing, and crouching: just under a block tall, at half speed
+const BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
 const EPS = 1e-4;
 
 /* ---------- small vector and quaternion helpers ---------- */
@@ -45,7 +46,7 @@ function qease(q, k) { // k of the way from q to no turn at all
 // A room's build(b) gets these helpers. Cells are whole numbers; "at" positions are the middle of a cell's floor.
 function builder(size, shell) {
 	const [W, H, D] = size, grid = new Uint8Array(W * H * D);
-	const r = { W, H, D, grid, starts: [], exits: [], boxes: [], buttons: [], gates: [], pads: [], emitters: [], receivers: [], stars: [], notes: [] };
+	const r = { W, H, D, grid, starts: [], exits: [], boxes: [], buttons: [], gates: [], pads: [], emitters: [], receivers: [], stars: [], marks: [] };
 	const at = (x, y, z) => [x + .5, y, z + .5];
 	const b = {
 		room: r,
@@ -58,6 +59,7 @@ function builder(size, shell) {
 		pad(x, y, z, v) { r.pads.push({ p: at(x, y, z), v }); return b; },
 		emitter(x, y, z, dir) { r.emitters.push({ cell: [x, y, z], dir }); b.fill(x, y, z, x, y, z, DARK); return b; },
 		receiver(x, y, z, n, ch) { r.receivers.push({ cell: [x, y, z], n, ch }); b.fill(x, y, z, x, y, z, DARK); return b; },
+		mark(c, n, kind) { r.marks.push({ c, n, kind }); return b; }, // an outline on the wall: a portal shot near it lands exactly on it
 		star(x, y, z) { r.stars.push([x + .5, y + .5, z + .5]); return b; },
 	};
 	b.fill(0, 0, 0, W - 1, H - 1, D - 1, shell == null ? DARK : shell).fill(1, 1, 1, W - 2, H - 2, D - 2, AIR);
@@ -66,7 +68,7 @@ function builder(size, shell) {
 
 /* ---------- the game ---------- */
 const MATE = { b: 'r', r: 'b', b1: 'b2', b2: 'b1', r1: 'r2', r2: 'r1' };
-const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, grab: false, ping: false });
+const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, grab: false, ping: false, crouch: false });
 
 function Sim(def, count) {
 	const b = builder(def.size, def.shell); def.build(b);
@@ -81,7 +83,7 @@ function Sim(def, count) {
 
 	for (let i = 0; i < count; i++) {
 		const st = R.starts[i] || R.starts[0];
-		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0 });
+		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0 });
 	}
 	S.boxes = R.boxes.map((p, i) => ({ i, p: add(p, [0, BOX[1], 0]), v: [0, 0, 0], h: BOX, home: add(p, [0, BOX[1], 0]), held: null, yaw: 0, ground: false, pop: 0 }));
 	S.gates = R.gates.map(g => {
@@ -150,6 +152,10 @@ function Sim(def, count) {
 	// Where a portal shot at this spot would settle: the nearest half-metre place it fits, or null.
 	function settle(p, n, heading, skip) {
 		const wall = !n[1], ups = wall ? [[0, 1, 0]] : Math.abs(heading[0]) > Math.abs(heading[2]) ? [[Math.sign(heading[0]), 0, 0], [0, 0, Math.sign(heading[2]) || 1]] : [[0, 0, Math.sign(heading[2]) || 1], [Math.sign(heading[0]) || 1, 0, 0]];
+		for (const m of R.marks) {
+			const d = sub(p, m.c); if (dot(m.n, n) < .5 || Math.abs(dot(d, n)) > .1) continue;
+			const r = cross([0, 1, 0], n); if (Math.abs(dot(d, r)) < .9 && Math.abs(d[1]) < 1.3 && rectFree(m.c, n, r, [0, 1, 0], skip) === true) return { c: m.c.slice(), n, up: [0, 1, 0], r, d: len(d) };
+		}
 		let best = null, over = null;
 		for (const up of ups) {
 			const r = cross(up, n), snap = v => Math.round(v * 2) / 2, base = p.map((v, i) => n[i] ? v : snap(v));
@@ -299,12 +305,12 @@ function Sim(def, count) {
 	function home(p) {
 		ev('splash', { p: p.p.slice(), i: p.i });
 		if (p.hold) drop(p);
-		p.p = add(p.home.p, [0, BODY[1], 0]); p.v = [0, 0, 0]; p.yaw = p.home.yaw; p.pitch = 0; p.tilt = [0, 0, 0, 1]; p.eye = [0, EYE, 0]; p.flash = 1; p.air = 0;
+		p.p = add(p.home.p, [0, BODY[1], 0]); p.v = [0, 0, 0]; p.yaw = p.home.yaw; p.pitch = 0; p.tilt = [0, 0, 0, 1]; p.eye = [0, EYE, 0]; p.h = BODY; p.low = false; p.flash = 1; p.air = 0;
 	}
 	function holdPath(p, dist) { // where a held box belongs, and the portal the look goes through on the way there, if any
 		const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]);
 		if (d[1] < -.75) { const f = Math.hypot(d[0], d[2]) || 1; d[0] *= .66 / f; d[2] *= .66 / f; d[1] = -.75; } // not under your own feet
-		const low = [0, -.42, 0], wall = cast(e.p, d, dist + .4, hard), to = add(add(e.p, mul(d, dist)), low); // held low, so you can see over it
+		const low = [0, p.low ? -.2 : -.42, 0], wall = cast(e.p, d, dist + .4, hard), to = add(add(e.p, mul(d, dist)), low); // held low, so you can see over it
 		if (wall.hit) for (const k in S.portals) {
 			const A = S.portals[k], B = linked(k); if (!A || !B || dot(d, A.n) >= 0) continue;
 			const t = dot(sub(A.c, e.p), A.n) / dot(d, A.n), at = sub(add(e.p, mul(d, t)), A.c);
@@ -333,10 +339,18 @@ function Sim(def, count) {
 		if (p.hold) { drop(p); return; }
 		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); } else ev('no', { i: p.i });
 	}
+	function stance(p, low) { // crouch or stand up. The feet stay where they are, so crouching in the air reaches no higher
+		const h = low ? LOW : BODY, d = h[1] - p.h[1], b = { p: add(p.p, [0, d, 0]), h }, big = low ? p : b;
+		const hits = q => [0, 1, 2].every(i => big.p[i] - big.h[i] < q.b[i] - .01 && big.p[i] + big.h[i] > q.a[i] + .01);
+		for (const k in S.portals) if (linked(k) && S.portals[k].n[1] && hits(hole(S.portals[k]))) return; // not halfway through a floor or a ceiling
+		if (!low && (solids(Object.assign({ hold: p.hold }, b), 0).some(hits) || S.boxes.some(q => q !== p.hold && q.pop <= 0 && overlap(b, q)))) return; // no room to stand
+		p.p = b.p; p.h = h; p.low = low; p.eye = add(p.eye, [0, -d, 0]);
+	}
 	function stepPlayer(p, dt) {
-		const I = p.in;
+		const I = p.in; if (!!I.crouch !== p.low) stance(p, !!I.crouch);
+		const top = [0, p.low ? EYE_LOW : EYE, 0], pace = p.low ? RUN * SLOW : RUN;
 		p.tilt = qease(p.tilt, 1 - Math.exp(-dt * 7)); const ek = Math.exp(-dt * 9);
-		p.eye = add([0, EYE, 0], mul(sub(p.eye, [0, EYE, 0]), ek));
+		p.eye = add(top, mul(sub(p.eye, top), ek));
 		p.flash = Math.max(0, p.flash - dt * 4); p.air = Math.max(0, p.air - dt);
 		if (p.hold) { if (I.one || I.two) drop(p, true); else if (I.grab) drop(p); }
 		else { if (I.one) shoot(p, 0); if (I.two) shoot(p, 1); if (I.grab) grab(p); }
@@ -344,12 +358,12 @@ function Sim(def, count) {
 		let m = Math.hypot(I.mx, I.mz); const sc = m > 1 ? 1 / m : 1; m = Math.min(1, m);
 		const wish = qrot(qaxis(0, 1, 0, p.yaw), [I.mx * sc, 0, -I.mz * sc]);
 		if (p.ground && p.air <= 0) { // just out of a portal you keep sliding, so you clear its lip
-			const dx = wish[0] * RUN - p.v[0], dz = wish[2] * RUN - p.v[2], l = Math.hypot(dx, dz), a = Math.min(l, GROUND_ACC * dt);
+			const dx = wish[0] * pace - p.v[0], dz = wish[2] * pace - p.v[2], l = Math.hypot(dx, dz), a = Math.min(l, GROUND_ACC * dt);
 			if (l > 1e-6) { p.v[0] += dx / l * a; p.v[2] += dz / l * a; }
 			p.walk += Math.hypot(p.v[0], p.v[2]) * dt; p.coyote = .1;
 		} else {
 			p.coyote -= dt;
-			if (m > .05) { const w = norm(wish), cur = p.v[0] * w[0] + p.v[2] * w[2], a = clamp(RUN * m - cur, 0, AIR_ACC * dt); p.v[0] += w[0] * a; p.v[2] += w[2] * a; }
+			if (m > .05) { const w = norm(wish), cur = p.v[0] * w[0] + p.v[2] * w[2], a = clamp(pace * m - cur, 0, AIR_ACC * dt); p.v[0] += w[0] * a; p.v[2] += w[2] * a; }
 			else if (Math.hypot(p.v[0], p.v[2]) < RUN + .5) { const f = Math.exp(-dt * 3.5); p.v[0] *= f; p.v[2] *= f; } // stick let go: settle, unless flung
 			// Falling fast toward a floor portal: a gentle pull to the middle, so a loop stays a loop.
 			if (p.v[1] < -6) for (const k in S.portals) {
@@ -463,6 +477,6 @@ function Sim(def, count) {
 	return S;
 }
 
-const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, BOX, RUN, JUMP, GRAV, AIR, WHITE, DARK, GLASS, WATER, LAMP, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
+const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, AIR, WHITE, DARK, GLASS, WATER, LAMP, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

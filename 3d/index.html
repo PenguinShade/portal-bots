@@ -62,7 +62,9 @@
 	#tjump { --x: 22px; --y: 20px; width: 80px; height: 80px; background: #2f9e449c; font-size: 16px; }
 	#tone { --x: 118px; --y: 26px; background: #2f8cff9c; }
 	#ttwo { --x: 100px; --y: 104px; background: #ff4d4d9c; }
-	#tgrab { --x: 22px; --y: 118px; width: 58px; height: 58px; background: #e8a7009c; opacity: .45; }
+	#tduck, #tgrab { --x: 22px; --y: 112px; width: 60px; height: 60px; background: #5d69859c; font-size: 13px; }
+	#tduck.low { background: #fffc; color: #1d2433; text-shadow: none; }
+	#tgrab { --y: 184px; background: #e8a7009c; opacity: .45; }
 	#tgrab.near { opacity: 1; }
 	#stick { position: absolute; left: calc(92px + env(safe-area-inset-left)); top: calc(100% - 92px - env(safe-area-inset-bottom)); width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 3px solid #ffffff70; background: #10141f38; opacity: .55; pointer-events: none; }
 	#stick.on { opacity: 1; }
@@ -105,6 +107,7 @@
 	<div class="tb" id="tjump" data-k="jump">Jump</div>
 	<div class="tb" id="tone" data-k="one"></div>
 	<div class="tb" id="ttwo" data-k="two"></div>
+	<div class="tb" id="tduck" data-k="duck">Crouch</div>
 	<div class="tb" id="tgrab" data-k="grab">Box</div>
 	<div id="tpause"></div>
 </div>

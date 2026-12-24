@@ -3,12 +3,13 @@
 'use strict';
 const $ = id => document.getElementById(id), box = $('touch'), stick = $('stick'), knob = $('knob');
 const R = 52, SLACK = 9, TURN = .0052; // stick size and how far a held button moves before it aims, in page pixels; radians for each pixel dragged
+const NOW = { jump: 1, duck: 1 }; // these work as the finger lands
 const fingers = new Map(); let look = [0, 0], tap = {};
 const api = { on: matchMedia('(pointer: coarse)').matches, moved: () => {},
 	set(on) { if (api.on === on) return; api.on = on; if (!on) api.clear(); api.moved(); },
 	clear() { for (const f of fingers.values()) if (f.b) f.b.classList.remove('on'); fingers.clear(); look = [0, 0]; tap = {}; rest(); },
 	read() {
-		const o = { mx: 0, mz: 0, lx: look[0] * TURN, ly: look[1] * TURN * .85, jump: !!tap.jump, one: !!tap.one, two: !!tap.two, grab: !!tap.grab, ping: false };
+		const o = { mx: 0, mz: 0, lx: look[0] * TURN, ly: look[1] * TURN * .85, jump: !!tap.jump, one: !!tap.one, two: !!tap.two, grab: !!tap.grab, ping: false, duck: !!tap.duck, low: false };
 		for (const f of fingers.values()) if (f.move) { const m = Math.hypot(f.dx, f.dy), k = m < R * .14 ? 0 : Math.min(1, m / (R * .85)); if (k) { o.mx = f.dx / m * k; o.mz = -f.dy / m * k; } }
 		look = [0, 0]; tap = {}; return o;
 	} };
@@ -16,7 +17,7 @@ function rest() { stick.classList.remove('on'); stick.style.left = stick.style.t
 box.addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch (x) {}
 	const b = e.target.closest('.tb'), f = { b, x: e.clientX, y: e.clientY, dx: 0, dy: 0, far: 0 };
-	if (b) { b.classList.add('on'); if (b.dataset.k === 'jump') tap.jump = true; }
+	if (b) { b.classList.add('on'); if (NOW[b.dataset.k]) tap[b.dataset.k] = true; }
 	else if (e.clientX < innerWidth * .42 && ![...fingers.values()].some(q => q.move)) { f.move = true; f.ox = f.x; f.oy = f.y; stick.classList.add('on'); stick.style.left = f.x + 'px'; stick.style.top = f.y + 'px'; }
 	fingers.set(e.pointerId, f);
 });
@@ -31,7 +32,7 @@ box.addEventListener('pointermove', e => {
 	if (f.b && f.far < SLACK) { f.dx += dx; f.dy += dy; f.far = Math.hypot(f.dx, f.dy); return; } // a plain tap never moves the aim
 	look[0] += dx; look[1] += dy;
 });
-const up = (e, ok) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (f.move) rest(); if (f.b) { f.b.classList.remove('on'); if (ok && f.b.dataset.k !== 'jump') tap[f.b.dataset.k] = true; } }; // portals go off when the finger lifts, so the same finger can aim first
+const up = (e, ok) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (f.move) rest(); if (f.b) { f.b.classList.remove('on'); if (ok && !NOW[f.b.dataset.k]) tap[f.b.dataset.k] = true; } }; // portals go off when the finger lifts, so the same finger can aim first
 box.addEventListener('pointerup', e => up(e, true)); box.addEventListener('pointercancel', e => up(e, false)); box.addEventListener('lostpointercapture', e => up(e, false));
 addEventListener('blur', () => api.clear());
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') api.set(true); }, true);

@@ -30,8 +30,8 @@ const SOLO = [
 		b.start(5, 1, 4, FWD).exit(7, 1, 18);
 		b.star(10, 5, 9).star(1, 1, 13).star(12, 1, 17);
 	} },
-	{ name: 'Light the way', hint: 'Light goes through portals. The target wants a beam pointing straight at it.', size: [15, 11, 22], build(b) {
-		b.fill(14, 1, 2, 14, 8, 13, WHITE).emitter(0, 3, 4, [1, 0, 0]).receiver(0, 6, 11, [1, 0, 0], 'orange');
+	{ name: 'Light the way', hint: 'Light goes through portals. The target wants a beam pointing straight at it. The dashed marks show the two spots.', size: [15, 11, 22], build(b) {
+		b.fill(14, 1, 2, 14, 8, 13, WHITE).emitter(0, 3, 4, [1, 0, 0]).receiver(0, 6, 11, [1, 0, 0], 'orange').mark([14, 3.5, 4.5], [-1, 0, 0], 'light').mark([14, 6.5, 11.5], [-1, 0, 0], 'target');
 		b.fill(1, 1, 15, 13, 9, 15, DARK).fill(6, 1, 15, 8, 3, 15, AIR).gate(6, 1, 15, 8, 3, 15, 'orange', 2);
 		b.start(5, 1, 8, FWD).exit(7, 1, 19);
 		b.star(1, 1, 1).star(13, 1, 14).star(1, 1, 18);
@@ -95,11 +95,11 @@ const COOP = [
 		b.start(4, 14, 2, FWD).start(12, 1, 12, 45).exit(4, 5, 26, 0).exit(12, 1, 25, 1);
 		b.star(1, 14, 1).star(15, 1, 2).star(1, 5, 16);
 	} },
-	{ name: 'Pass the light', hint: 'Two rooms, one light. Blue sends it through the little window. Red takes it from there.', size: [21, 13, 20], build(b) {
+	{ name: 'Pass the light', hint: 'Two rooms, one light. Blue sends it through the little window. Red takes it from there. The dashed marks show where the light lands and where it has to come out.', size: [21, 13, 20], build(b) {
 		b.fill(10, 1, 1, 10, 11, 18, DARK).fill(10, 6, 6, 10, 6, 6, GLASS);
 		b.fill(1, 1, 13, 19, 11, 13, DARK).fill(2, 1, 13, 6, 6, 13, WHITE).fill(14, 1, 13, 18, 6, 13, WHITE);
 		b.fill(0, 5, 5, 0, 8, 8, WHITE).fill(20, 5, 5, 20, 8, 8, WHITE);
-		b.emitter(4, 3, 0, [0, 0, 1]).receiver(16, 3, 0, [0, 0, 1], 'orange');
+		b.emitter(4, 3, 0, [0, 0, 1]).receiver(16, 3, 0, [0, 0, 1], 'orange').mark([4.5, 3.5, 13], [0, 0, -1], 'light').mark([16.5, 3.5, 13], [0, 0, -1], 'target');
 		b.fill(7, 1, 13, 9, 3, 13, AIR).gate(7, 1, 13, 9, 3, 13, 'orange', 2).fill(11, 1, 13, 13, 3, 13, AIR).gate(11, 1, 13, 13, 3, 13, 'orange', 2);
 		b.start(7, 1, 4, FWD).start(13, 1, 4, FWD).exit(5, 1, 16, 0).exit(15, 1, 16, 1);
 		b.star(1, 1, 1).star(19, 1, 1).star(9, 1, 17);

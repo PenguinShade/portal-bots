@@ -23,13 +23,13 @@ function game(def, n) {
 }
 
 /* ---------- what can be reached by walking, jumping and any portals, with every gate as it starts ---------- */
-// It allows a bit more than a robot can really do (a full running jump everywhere), and it knows nothing about flings or bounce pads.
+// One open block is enough to be somewhere, because a robot can crouch. It allows a bit more than a robot can really do (a full running jump everywhere), and it knows nothing about flings or bounce pads.
 // robots: which of them move and shoot. Returns a test: can any of them stand here?
 function reach(def, n, robots) {
 	const S = PB.Sim(def, n), nodes = [], id = new Map(), hard = (x, y, z) => S.hard(S.cell(x, y, z));
 	const shut = (x, y, z) => S.gates.some(g => g.open < .6 && [x, y, z].every((v, i) => g.a[i] < v + 1 && g.b[i] > v));
 	const free = (x, y, z) => !hard(x, y, z) && !shut(x, y, z);
-	for (let x = 1; x < S.W - 1; x++) for (let y = 1; y < S.H - 1; y++) for (let z = 1; z < S.D - 1; z++) if (free(x, y, z) && free(x, y + 1, z) && S.cell(x, y, z) !== PB.WATER && hard(x, y - 1, z)) { id.set([x, y, z].join(), nodes.length); nodes.push([x, y, z]); }
+	for (let x = 1; x < S.W - 1; x++) for (let y = 1; y < S.H - 1; y++) for (let z = 1; z < S.D - 1; z++) if (free(x, y, z) && S.cell(x, y, z) !== PB.WATER && hard(x, y - 1, z)) { id.set([x, y, z].join(), nodes.length); nodes.push([x, y, z]); }
 	const open = (a, b) => { const l = Math.max(1, Math.ceil(len(sub(b, a)) * 4)); for (let i = 0; i <= l; i++) { const q = a.map((v, k) => Math.floor(v + (b[k] - v) * i / l)); if (!free(...q)) return false; } return true; };
 	const hop = (a, b) => { // up over the top of the jump, across, and down
 		const rise = b[1] - a[1]; if (rise > 1) return false;
@@ -130,6 +130,25 @@ never('2 Players 6: needs the box', COOP[5], 2, [0, 1], 17, 1, 20);
 never('2 Players 7: needs the bounce', COOP[6], 2, [0, 1], 5, 3, 21);
 never('2 Players 8: needs a fling', COOP[7], 2, [0, 1], 15, 3, 16);
 never('2 Players 8: the exits need their gate', COOP[7], 2, [0, 1], 9, 7, 30);
+
+/* ---------- marks and crouching ---------- */
+for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def, n).R.marks) { // shot anywhere near a mark, a portal lands on it
+	const S = PB.Sim(def, n), r = PB.v.cross([0, 1, 0], m.n); let ok = true;
+	for (const u of [-.7, 0, .7]) for (const w of [-1, 0, 1]) { const q = S.settle(PB.v.add(PB.v.add(m.c, PB.v.mul(r, u)), [0, w, 0]), m.n, [0, 0, 1], null); if (!q || len(sub(q.c, m.c)) > 1e-6) ok = false; }
+	check(def.name + ': a portal clicks onto the ' + m.kind + ' mark', ok);
+}
+{
+	const G = game(SOLO[4], 1), p = G.P[0]; G.run(.3); G.shoot(p, 0, [14, 4.2, 4.0]); G.shoot(p, 1, [14, 5.8, 12.1]); G.run(.3); check('1 Player 5: careless shots near the marks light the target', G.S.receivers[0].lit);
+	const { DARK, WHITE } = PB, hall = { name: 'crouch', size: [7, 9, 20], build(b) { b.fill(1, 2, 8, 5, 7, 11, DARK).fill(1, 0, 14, 5, 0, 17, WHITE).fill(1, 1, 0, 5, 5, 0, WHITE).start(3, 1, 4, 180).exit(5, 1, 18); } };
+	const H = game(hall, 1), q = H.P[0], feet = () => q.p[1] - q.h[1]; H.run(.3);
+	H.walk(q, 3.5, 13, 3); check('a standing robot does not fit under a low roof', q.p[2] < 8, 'z ' + q.p[2].toFixed(2));
+	H.walk(q, 3.5, 5); const eye = H.S.eyeState(q).p[1]; q.in.crouch = true; H.run(.6); check('crouching lowers the eye and keeps the feet down', Math.abs(feet() - 1) < .01 && eye - H.S.eyeState(q).p[1] > .5);
+	let far = 0; H.run(5, () => { H.push(q, 3.5, 10); far = Math.max(far, Math.hypot(q.v[0], q.v[2])); return q.p[2] > 9.8; }); H.stop(q); H.run(.2); check('a crouching robot crawls in, at half speed', q.p[2] > 9.5 && far < PB.RUN * .55, 'z ' + q.p[2].toFixed(2) + ' speed ' + far.toFixed(1));
+	q.in.crouch = false; H.run(.5); check('it cannot stand up under the roof', q.low && Math.abs(feet() - 1) < .01); H.walk(q, 3.5, 12.8, 4); H.run(.5); check('it stands up once there is room', !q.low && Math.abs(feet() - 1) < .01 && q.p[2] > 12);
+	let top = 0; q.in.jump = true; H.run(.9, () => { if (q.v[1] < .5) q.in.crouch = true; top = Math.max(top, feet()); }); q.in.crouch = false; H.run(.6); check('crouching in the air reaches no higher', top < 2.2 && !q.low, 'feet at ' + (top - 1).toFixed(2));
+	H.S.portals.b = { k: 'b', c: [3.5, 1, 16], n: [0, 1, 0], up: [0, 0, 1], r: PB.v.cross([0, 0, 1], [0, 1, 0]), age: 1 }; H.S.portals.r = { k: 'r', c: [3.5, 3, 1], n: [0, 0, 1], up: [0, 1, 0], r: PB.v.cross([0, 1, 0], [0, 0, 1]), age: 1 };
+	let lost = 0; for (let i = 0; i < 40; i++) { q.p = [3.5, 1.85, 13.2]; q.h = PB.BODY; q.low = false; q.in.crouch = false; q.v = [0, 0, 0]; q.air = 0; H.run(.1); let t = 0; H.run(2.5, () => { H.push(q, 3.5, 16); t += DT; q.in.crouch = Math.floor((t + i * .013) / (.08 + i * .004)) % 2 === 0; return q.p[2] < 7; }); H.stop(q); q.in.crouch = false; H.run(.4); if (q.p[2] > 7 || feet() < .95) lost++; } check('ducking up and down on a floor portal never gets a robot stuck', !lost, lost + ' stuck');
+}
 
 console.log(bad ? bad + ' failed' : 'all good');
 process.exit(bad ? 1 : 0);

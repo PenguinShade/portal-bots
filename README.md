@@ -70,7 +70,7 @@ Press M, or the Music button, to turn the music on or off. A browser only starts
 
 A first-person version with the same idea, in the `3d` folder. Open `3d/index.html` in a browser to play, or add `/3d/` to the address of the 2D game. The 2D game doesn't use anything in that folder.
 
-There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split screen. Cream tiles take portals. Sky-blue and slate blocks don't. You can see and shoot through glass, and you can look through a portal before you walk in. Speed going in is speed coming out, so a long fall into a floor portal throws you out of a wall. Water sends you back to where you started. Each room has three stars to find, and stars, portals placed and time are remembered.
+There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split screen. Cream tiles take portals. Sky-blue and slate blocks don't. You can see and shoot through glass, and you can look through a portal before you walk in. Speed going in is speed coming out, so a long fall into a floor portal throws you out of a wall. Water sends you back to where you started. A crouching robot is just under a block tall and walks at half speed. In the two rooms about light, dashed marks on the wall show where a portal catches the light and where it has to come out. A portal shot near a mark lands exactly on it. Each room has three stars to find, and stars, portals placed and time are remembered.
 
 | Action | Controller | Keyboard and mouse |
 | --- | --- | --- |
@@ -79,6 +79,7 @@ There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split sc
 | Jump | A | Space |
 | First portal, or throw what you carry | Left trigger or bumper | Left click, or Z |
 | Second portal, or throw what you carry | Right trigger or bumper | Right click, or X |
+| Crouch | B, on and off | Hold C or Shift |
 | Pick up or set down | X or Y | E |
 | Point something out | Click a stick | V |
 | Pause and settings | Start or Back | Esc, or P |
@@ -86,7 +87,7 @@ There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split sc
 
 With two controllers, each player uses one. With one controller, player 1 has the keyboard and mouse and player 2 the controller. 2 Players needs at least one controller. The pause menu sets each player's look speed and up-and-down direction, the split (side by side, or top and bottom), and swaps the controllers. The `[` and `]` keys skip back and forward a room, and M turns the music on or off.
 
-On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
+On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, Crouch, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
 
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
 

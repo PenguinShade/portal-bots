@@ -141,13 +141,13 @@ window.View = function (canvas) {
 	function robot(skin, keys) {
 		const g = new T.Group(), body = new T.Group(), main = flat(skin[0]), trim = flat(skin[1]);
 		body.add(mesh(bodyGeo, main, 0, .08, 0)); body.add(mesh(cyl, mGrey, 0, .68, 0, .018, .16, .018)); body.add(mesh(ball, mAnt, 0, .79, 0, .06));
-		const pupils = new T.Group();
-		for (const s of [-1, 1]) { body.add(mesh(ball, mWhite, s * .14, .25, -.23, .125, .125, .06)); pupils.add(mesh(ball, mBlack, s * .14, .25, -.28, .055, .055, .025)); body.add(mesh(ball, trim, s * .37, -.02, 0, .085, .13, .1)); }
-		const mouth = mesh(smile, mBlack, 0, .08, -.262); body.add(mouth, pupils);
+		const face = new T.Group(), pupils = new T.Group();
+		for (const s of [-1, 1]) { face.add(mesh(ball, mWhite, s * .14, .25, -.23, .125, .125, .06)); pupils.add(mesh(ball, mBlack, s * .14, .25, -.28, .055, .055, .025)); body.add(mesh(ball, trim, s * .37, -.02, 0, .085, .13, .1)); }
+		const mouth = mesh(smile, mBlack, 0, .08, -.262); face.add(mouth, pupils); body.add(face);
 		const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, -.08, .07, .3, .07)); gun.children[0].rotation.x = Math.PI / 2; const tip = glow(COL[keys[0]]); const t = mesh(cyl, tip, 0, 0, -.24, .075, .04, .075); t.rotation.x = Math.PI / 2; gun.add(t); gun.position.set(.42, -.02, -.16); body.add(gun);
 		const feet = [-1, 1].map(s => { const f = mesh(rounded(.22, .2, .32, .09), trim, s * .16, -.7, -.03); g.add(f); return f; });
 		const legs = [-1, 1].map(s => { const f = mesh(cyl, mDark, s * .16, -.53, 0, .05, .3, .05); g.add(f); return f; });
-		g.add(body); return { g, body, pupils, feet, legs, tip, gun };
+		g.add(body); return { g, body, face, pupils, feet, legs, tip, gun };
 	}
 	const twin = q => { const c = q.clone(); c.matrixAutoUpdate = false; c.visible = false; return c; };
 
@@ -183,6 +183,14 @@ window.View = function (canvas) {
 		return out;
 	}
 
+	function markGeo(m) { // a dashed outline the size of a portal, with a small bull's-eye when it faces a target
+		const pos = [], uv = [], r = V.cross([0, 1, 0], m.n), at = (a, k, w, h) => V.add(V.add(V.add(m.c, V.mul(r, Math.cos(a) * w * k)), [0, Math.sin(a) * h * k, 0]), V.mul(m.n, .008));
+		const arc = (a0, a1, k0, k1, w, h) => { const q = [at(a0, k0, w, h), at(a0, k1, w, h), at(a1, k1, w, h), at(a1, k0, w, h)]; for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(0, 0); } };
+		for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) { const a = (i + j * .2) / 14 * Math.PI * 2; arc(a, a + .2 / 14 * Math.PI * 2, .84, 1, .6, 1); }
+		if (m.kind === 'target') for (let i = 0; i < 24; i++) { const a = i / 12 * Math.PI, b = (i + 1) / 12 * Math.PI; arc(a, b, .72, 1, .24, .24); arc(a, b, 0, .36, .24, .24); }
+		return geo(pos, uv);
+	}
+
 	const temp = []; // materials made for one room, let go with it
 	function build(sim) {
 		if (scene) scene.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
@@ -197,9 +205,10 @@ window.View = function (canvas) {
 		const lm = blocks(faces(S, q => q === LAMP, see), null, 1); if (lm.pos.length) own(new T.Mesh(geo(lm.pos, lm.uv), mLamp));
 		const gl = blocks(faces(S, q => q === GLASS, t => t === AIR || t === WATER), null, 1); if (gl.pos.length) { const q = own(new T.Mesh(geo(gl.pos, gl.uv), mGlass)); q.renderOrder = 3; }
 		const wt = blocks(faces(S, q => q === WATER, t => t === AIR).filter(f => f[3][1] === 1), null, 1); if (wt.pos.length) { const q = own(new T.Mesh(geo(wt.pos, wt.uv), water)); q.position.y = -.22; }
-		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [] };
+		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [] };
+		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
-		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); scene.add(q.g, q.twin); items.bots.push(q); }
+		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); items.bots.push(q); }
 		for (const b of S.boxes) { const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
 		for (const g of S.gates) {
 			const size = V.sub(g.b, g.a), long = g.axis === 1 ? 0 : 1, m = basic({ map: barTex.clone(), color: CH[g.ch[0]], transparent: true }); m.map.repeat.set(1, size[long] * 2.5); m.map.needsUpdate = true; if (g.axis === 1) m.map.rotation = Math.PI / 2;
@@ -255,7 +264,7 @@ window.View = function (canvas) {
 			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
 		}
 		S.players.forEach((p, i) => {
-			const q = items.bots[i], sp = Math.hypot(p.v[0], p.v[2]), w = p.walk * 2.6, air = !p.ground; q.g.position.set(...p.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), p.yaw);
+			const q = items.bots[i], sp = Math.hypot(p.v[0], p.v[2]), w = p.walk * 2.6, air = !p.ground; q.low = (q.low || 0) + ((p.low ? 1 : 0) - (q.low || 0)) * Math.min(1, dt * 14); q.g.scale.y = 1 - q.low * (1 - PB.LOW[1] / PB.BODY[1]); q.g.position.set(p.p[0], p.p[1] - p.h[1] + PB.BODY[1] * q.g.scale.y, p.p[2]); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), p.yaw);
 			const lift = air ? 0 : Math.min(1, sp / 3); q.body.position.y = lift * Math.abs(Math.sin(w)) * .05; q.body.rotation.x = V.clamp(p.pitch * .25, -.3, .3) - lift * .06; q.body.rotation.z = Math.sin(w) * .05 * lift;
 			q.feet.forEach((f, n) => { const a = w + n * Math.PI; f.position.z = -.03 - Math.cos(a) * .2 * lift; f.position.y = -.7 + Math.max(0, Math.sin(a)) * .13 * lift - (air ? .03 : 0); f.rotation.x = air ? .5 : 0; q.legs[n].position.z = f.position.z * .5; });
 			q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8;
@@ -267,6 +276,7 @@ window.View = function (canvas) {
 		items.exits.forEach((e, i) => { const x = S.R.exits[i], on = S.players.some(p => p.done && (e.who == null || p.who === e.who || p.who == null)); e.m.uniforms.time.value = time; e.m.uniforms.on.value += ((on ? 1.6 : 0) - e.m.uniforms.on.value) * Math.min(1, dt * 8); e.st.rotation.y = time * (on ? 5 : 1.4); e.st.position.y = 2.2 + Math.sin(time * 2 + x.p[0]) * .07; });
 		items.stars.forEach((s, i) => { s.visible = !S.stars[i].got; s.rotation.y = time * 2 + i; s.position.y = S.stars[i].p[1] + Math.sin(time * 2.4 + i) * .08; });
 		items.wires.forEach(w => w.mat.color.set(S.on[w.ch] ? CH[w.ch] : '#7d88a3'));
+		for (const { m, q } of items.marks) q.visible = !Object.values(S.portals).some(P => P && V.dot(P.n, m.n) > .5 && V.len(V.sub(P.c, m.c)) < .7);
 		items.targets.forEach((r, i) => { const l = S.receivers[i].lit; r.m.color.set(l ? '#fff3bf' : '#2b3040'); r.rim.color.set(l ? '#ffe066' : CH[r.ch]); });
 		items.beams.forEach((g, i) => { const b = S.beams[i]; g.visible = !!b; if (!b) return; g.position.set(...b.a); g.lookAt(...b.b); g.scale.z = Math.max(.01, V.len(V.sub(b.b, b.a))); });
 		[...S.players, ...S.boxes].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
@@ -278,8 +288,8 @@ window.View = function (canvas) {
 		// Halfway through a portal, a body shows on both sides: a twin stands at the other end.
 		const pairs = [...S.players.map((p, i) => [p, items.bots[i]]), ...S.boxes.map((b, i) => [b, items.boxes[i]])];
 		for (const [b, q] of pairs) {
-			q.twin.visible = false; const main = q.g;
-			for (const k in S.portals) { const A = S.portals[k], B = S.linked(k); if (!A || !B || (b.pop || 0) > 0) continue; const d = V.sub(b.p, A.c), e = Math.abs(V.dot(b.h, A.n)) + .2; if (Math.abs(V.dot(d, A.n)) > e || Math.abs(V.dot(d, A.r)) > PW + .1 || Math.abs(V.dot(d, A.up)) > PH + .1) continue; q.twin.copy(main, false); q.twin.matrixAutoUpdate = false; if (b.player) q.twin.children.forEach((c, i) => copyPose(main.children[i], c)); q.twin.visible = true; q.twin.matrix.copy(throughMatrix(A, B, m4)).multiply(main.matrixWorld); q.twin.updateMatrixWorld(true); break; }
+			q.twin.visible = false; q.side = null; const main = q.g;
+			for (const k in S.portals) { const A = S.portals[k], B = S.linked(k); if (!A || !B || (b.pop || 0) > 0) continue; const d = V.sub(b.p, A.c), e = Math.abs(V.dot(b.h, A.n)) + .2; if (Math.abs(V.dot(d, A.n)) > e || Math.abs(V.dot(d, A.r)) > PW + .1 || Math.abs(V.dot(d, A.up)) > PH + .1) continue; q.twin.copy(main, false); q.twin.matrixAutoUpdate = false; if (b.player) q.twin.children.forEach((c, i) => copyPose(main.children[i], c)); q.twin.visible = true; q.side = k; q.twin.matrix.copy(throughMatrix(A, B, m4)).multiply(main.matrixWorld); q.twin.updateMatrixWorld(true); break; }
 		}
 	}
 	function copyPose(a, b) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); a.children.forEach((c, i) => copyPose(c, b.children[i])); }
@@ -296,7 +306,7 @@ window.View = function (canvas) {
 	const me = new T.Vector3();
 	function pass(level, area, exit, who, max) {
 		const cam = cams[level], list = []; me.setFromMatrixPosition(cam.matrixWorld); const eye = [me.x, me.y, me.z]; stats.passes++;
-		const plane = exit ? new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(...exit.n), new T.Vector3(...V.add(exit.c, V.mul(exit.n, .03)))) : NEVER;
+		const plane = exit ? new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(...exit.n), new T.Vector3(...V.add(exit.c, V.mul(exit.n, .012)))) : NEVER;
 		for (const k in doors) {
 			const d = doors[k]; if (!d.P || !d.linked || d.P === exit) continue; const side = V.dot(V.sub(eye, d.P.c), d.P.n); if (side <= 0) continue;
 			if (exit && V.dot(V.sub(d.P.c, exit.c), exit.n) < -.5) continue;
@@ -315,8 +325,9 @@ window.View = function (canvas) {
 		if (deep) for (const { d } of list) { markZ.stencilRef = level; markMesh.material = markZ; markMesh.matrixWorld.copy(d.g.matrixWorld); R.clippingPlanes = [NEVER]; R.render(markScene, cam); }
 		for (const m of mats) m.stencilRef = level;
 		for (const k in doors) doors[k].ring.material.uniforms.fill.value = !doors[k].linked || !deep || doors[k].s < .99 && false ? 1 : 0;
-		const mine = who == null ? null : items.bots[who], seen = mine && [mine.g.visible, mine.twin.visible]; if (mine) { mine.g.visible = level > 0; mine.twin.visible = level > 0 && seen[1]; }
+		const mine = who == null ? null : items.bots[who], seen = mine && [mine.g.visible, mine.twin.visible]; if (mine) { const inside = e => e && V.len(V.sub(eye, e)) < .12; mine.g.visible = !inside(mine.eyes[0]); mine.twin.visible = seen[1] && !inside(mine.eyes[1]); } // never draw the copy of yourself that you are looking out of, always draw the others
 		for (const g of items.pings) if (g.visible) { const s = Math.max(1, V.len(V.sub(eye, g.position.toArray())) * .07) * (g.userData.size || 1); g.quaternion.setFromRotationMatrix(cam.matrixWorld); g.scale.setScalar(s); g.updateMatrixWorld(true); }
+		for (const q of items.bots) for (const [g, f] of [[q.g, q.face], [q.twin, q.twinFace]]) if (g.visible) f.visible = v3.copy(me.setFromMatrixPosition(cam.matrixWorld)).applyMatrix4(m4.copy(g.matrixWorld).invert()).z < 0; // a face never shows through the back of a head that a portal cuts open
 		R.clippingPlanes = [plane]; R.render(scene, cam);
 		if (mine) { mine.g.visible = true; mine.twin.visible = seen[1]; }
 	}
@@ -346,6 +357,10 @@ window.View = function (canvas) {
 			for (const v of views) {
 				R.setViewport(v.x, H - v.y - v.h, v.w, v.h); R.setScissor(v.x, H - v.y - v.h, v.w, v.h);
 				const c = cams[0]; c.fov = v.fov; c.aspect = v.w / v.h; c.updateProjectionMatrix(); m4.compose(v3.set(v.pos[0] + 1.3e-4, v.pos[1] + 1.7e-4, v.pos[2] + 1.1e-4), q4.set(...v.quat), one); setCam(c, m4); // a hair off the grid: a corner at exactly zero depth can drop a whole triangle
+				if (v.who != null) { // where this camera sits in the robot, and in its twin at the other end of a portal
+					const q = items.bots[v.who], via = S.eyeState(S.players[v.who]).via, e = via ? S.through(S.linked(via), S.portals[via], v.pos) : v.pos;
+					q.eyes = [e, q.side ? S.through(S.portals[q.side], S.linked(q.side), e) : null];
+				}
 				R.clear(false, true, true); pass(0, [-1, -1, 1, 1], null, v.who, v.deep != null ? v.deep : api.deep); if (v.who != null) hand(S.players[v.who], v.w / v.h);
 			}
 			R.setScissorTest(false);
