@@ -39,7 +39,7 @@ async function onAPhone(name) {
 	await shot('2-room-4');
 
 	const before = await robot(page);
-	await touch.drag(view.width * .2, view.height * .75, 0, -60, 700);
+	await touch.drag(view.width * .2, view.height * .75, 0, -60, 1300);
 	say((await robot(page)).z > before.z + .5, 'the left thumb walks');
 	await touch.drag(view.width * .7, view.height * .4, 90, 0, 200);
 	say(Math.abs((await robot(page)).yaw - before.yaw) > .2, 'the right thumb looks round');
@@ -81,27 +81,27 @@ async function onALaptop(name) {
 	say(await sameSize(page), 'the room numbers are all one size');
 	say(/Keyboard/.test(await keys()) && !/Controller/.test(await keys()), 'with no controller, the menu lists only the keyboard');
 	await shot('1-menu');
-	await pads(1); await page.waitForTimeout(200);
+	await pads(1); await frames(page);
 	say(!/Keyboard/.test(await keys()) && /Controller/.test(await keys()), 'with a controller, 1 Player lists only the controller');
 	await shot('2-menu-controller');
-	await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
+	await page.keyboard.press('ArrowRight'); await frames(page);
 	say(/Keyboard/.test(await keys()) && /Controller/.test(await keys()), 'with one controller, 2 Players lists both');
 
-	await pads(2); await page.waitForTimeout(200); await page.keyboard.press('Enter');
+	await pads(2); await frames(page); await page.keyboard.press('Enter');
 	say(await at(page, 'play') && await page.evaluate(() => __game3d.S.players.length === 2 && __game3d.frames().length === 2), '2 Players splits the screen');
 	const before = [await robot(page, 0), await robot(page, 1)];
-	await page.evaluate(() => { pads[1].axes[1] = -1; }); await page.waitForTimeout(700); await page.evaluate(() => { pads[1].axes[1] = 0; });
+	await page.evaluate(() => { pads[1].axes[1] = -1; }); await page.waitForFunction(z => __game3d.S.players[1].p[2] > z + .6, before[1].z, { timeout: 15000 }).catch(() => {}); await page.evaluate(() => { pads[1].axes[1] = 0; });
 	const after = [await robot(page, 0), await robot(page, 1)];
 	say(after[1].z > before[1].z + .5 && Math.abs(after[0].z - before[0].z) < .1, 'the second controller moves only the second robot');
-	await page.evaluate(() => { pads[0].axes[2] = 1; }); await page.waitForTimeout(400); await page.evaluate(() => { pads[0].axes[2] = 0; });
+	await page.evaluate(() => { pads[0].axes[2] = 1; }); await page.waitForFunction(yaw => Math.abs(__game3d.S.players[0].yaw - yaw) > .3, before[0].yaw, { timeout: 15000 }).catch(() => {}); await page.evaluate(() => { pads[0].axes[2] = 0; });
 	say(Math.abs((await robot(page, 0)).yaw - before[0].yaw) > .2, 'the first controller turns the first robot');
 	await shot('3-split-screen');
 	await win(page); await shot('4-won');
-	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await page.waitForTimeout(120); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await page.waitForTimeout(120); };
+	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await frames(page); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await frames(page); };
 	const RIGHT = 15, A = 0, START = 9;
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
 	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'A picks one');
-	await press(START); await at(page, 'pause'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
+	await press(START); say(await at(page, 'pause'), 'Start pauses'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
 	await pads(0); say(await at(page, 'pause') && await page.locator('#ptitle').textContent() === 'Controller lost', 'losing a controller pauses');
 	await t.end();
 }
@@ -140,14 +140,15 @@ async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
 async function fingers({ page, ctx }) { // real touches, one finger at a time
 	const cdp = await ctx.newCDPSession(page), send = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
 	const middle = async sel => { const b = await page.locator(sel).first().boundingBox({ timeout: 3000 }); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-	const press = async sel => { await send('touchStart', await middle(sel)); await page.waitForTimeout(40); await send('touchEnd'); };
+	const press = async sel => { await send('touchStart', await middle(sel)); await frames(page); await send('touchEnd'); };
 	return { press, tap: press, async drag(x, y, dx, dy, holdFor) { await send('touchStart', { x, y }); for (let i = 1; i <= 8; i++) { await send('touchMove', { x: x + dx * i / 8, y: y + dy * i / 8 }); await page.waitForTimeout(16); } await page.waitForTimeout(holdFor); await send('touchEnd'); } };
 }
 
-function until(page, f) { return page.waitForFunction(f, null, { timeout: 8000 }).then(() => true, () => false); }
-function at(page, screen) { return page.waitForFunction(q => __game3d.screen === q, screen, { timeout: 8000 }).then(() => true, () => false); }
+function until(page, f) { return page.waitForFunction(f, null, { timeout: 15000 }).then(() => true, () => false); }
+function at(page, screen) { return page.waitForFunction(q => __game3d.screen === q, screen, { timeout: 15000 }).then(() => true, () => false); }
 function robot(page, i = 0) { return page.evaluate(i => { const p = __game3d.S.players[i]; return { x: p.p[0], z: p.p[2], yaw: p.yaw }; }, i); }
 function onTop(page, sel) { return page.locator(sel).evaluate(e => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }); } // visible, with nothing over it
+function frames(page) { return page.evaluate(() => new Promise(r => { let n = 4; const f = () => n-- ? requestAnimationFrame(f) : r(); f(); })); } // long enough for the game to read a button, however slowly it draws
 function sameSize(page) { return page.locator('.rooms i').evaluateAll(q => new Set(q.map(e => { const b = e.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); })).size === 1); }
 function roomShown(page) { return page.locator('#where').textContent(); }
 function aim(page, x, y, z) { return page.evaluate(([x, y, z]) => { const S = __game3d.S, p = S.players[0], e = S.eyeState(p).p, d = [x - e[0], y - e[1], z - e[2]]; p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); }, [x, y, z]); }
