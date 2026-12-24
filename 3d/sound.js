@@ -1,4 +1,4 @@
-// Sound for Portal Bots 3D, except the music, which is in music.js. Everything is made from oscillators and noise, but for Miss Take's voice, which is recorded.
+// Sound for Portal Bots 3D, except the music, which is in music.js. Everything is made from oscillators and noise, but for Tess's voice, which is recorded.
 (function () {
 'use strict';
 let ac = null, talk = null; // talk: the line she is saying
@@ -54,7 +54,7 @@ function play(e) {
 	if (t === 'move') beep(440, 480, .04, 'triangle', .05);
 	if (t === 'pick') beep(523, 784, .12, 'triangle', .1);
 }
-// Miss Take's recordings. say() gives back how many seconds the line lasts, or 0 when there is no sound: nothing pressed yet, no such file, or it came too late to fit the words on the screen.
+// Tess's recordings. say() gives back how many seconds the line lasts, or 0 when there is no sound: nothing pressed yet, no such file, or it came too late to fit the words on the screen.
 const clips = new Map();
 function clip(id) { if (!clips.has(id)) clips.set(id, fetch(`voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ac.decodeAudioData(b)).catch(() => null).then(c => { if (!c) clips.delete(id); return c; })); return clips.get(id); }
 async function say(id) {

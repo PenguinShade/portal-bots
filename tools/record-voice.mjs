@@ -1,4 +1,4 @@
-// Records Miss Take: each line in 3d/lines.js that has no recording yet, or whose words changed since, goes to 3d/voice/<kind>-<number>.mp3.
+// Records Tess: each line in 3d/lines.js that has no recording yet, or whose words changed since, goes to 3d/voice/<kind>-<number>.mp3.
 // The voice is Kokoro (free, Apache-2.0, runs on this computer), with a light robot effect added by ffmpeg. The game itself needs neither.
 // Once, in a folder outside this repo:  npm install --ignore-scripts kokoro-js@1.2.1
 // Then:  node tools/record-voice.mjs <that folder> [--models <folder of downloaded models>] [--all]      Without --models, the first run downloads the 325 MB voice model.

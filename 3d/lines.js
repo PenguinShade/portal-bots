@@ -1,8 +1,8 @@
-// What Miss Take says, by what just happened. She teases, and never anything that would really sting: the players are kids. Each line has a recording, voice/<kind>-<number>.mp3, so record a changed line again (tools/record-voice.mjs).
+// What Tess says, by what just happened. She teases, and never anything that would really sting: the players are kids. Each line has a recording, voice/<kind>-<number>.mp3, so record a changed line again (tools/record-voice.mjs).
 (function (root) {
 'use strict';
 const LINES = {
-	hello: ["Hello, robots. I'm Miss Take. I run the tests here. Try not to make me yawn."],
+	hello: ["Hello, robots. I'm Tess. That's short for Testing, Evaluation and Sarcasm System."],
 	back: ["Oh good, you're back. I told everybody you had quit.", "Welcome back. I kept your old scores. I laughed at them all night.", "It's you again. I'll go and find a mop."],
 	start: ["New room, same robot. Let's keep our hopes low.", "I finished this room with my eyes closed. And I was unplugged.", "This room is easy. For a toaster.", "My grandmother solved this room. She's a calculator.", "I've seen your last score, so I brought a snack.", "Take your time. I'm only getting rusty.", "I believe in you. Ha ha! They told me to practice my jokes.", "Good luck. You'll need it, and I've hidden it.", "Nobody has ever gotten stuck in this room. So, no pressure.", "I made this room extra hard. You're welcome."],
 	pair: ["Two robots, one brain. Please share it nicely.", "Talk to each other. One of you must know something.", "If this goes badly, blame the robot next to you.", "Teamwork makes the dream work. You two make me nervous.", "I asked for my two best robots. They were busy."],

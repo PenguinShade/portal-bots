@@ -1,4 +1,4 @@
-// Miss Take, the robot who runs the tests: when she talks, and the words on the screen while she does. Her lines are in lines.js, and sound.js plays the recordings.
+// Tess, the robot who runs the tests: when she talks, and the words on the screen while she does. Her lines are in lines.js, and sound.js plays the recordings.
 (function () {
 'use strict';
 const box = document.getElementById('talk'), GAP = 16; // seconds of quiet between small remarks
@@ -17,9 +17,9 @@ function say(kind, loud) { // loud: it matters more than what she's saying now
 }
 function hush() { if (now) SND.hush(); now = null; box.classList.remove('on'); }
 const later = (kind, wait, loud) => { if (!next || loud || !next.loud) next = { kind, wait, loud }; };
-window.MISS = {
+window.TESS = {
 	get now() { return now; }, say, hush() { hush(); next = null; },
-	set on(q) { on = q; if (!q) MISS.hush(); }, get on() { return on; },
+	set on(q) { on = q; if (!q) TESS.hush(); }, get on() { return on; },
 	start(S, { again, first, back, asked }) { // a room opens. again: the same room once more, and asked: the player chose that
 		still = misses = shots = 0; told.wait = 0; if (again) { if (asked && Math.random() < .4) later('again', .5); return; } told = {}; next = null; // told: what she says only once in a room, however often it starts over
 		if (first) later(back ? 'back' : 'hello', .9, true); else if (S.bomb) later('bomb', .9, true); else if (S.bear && Math.random() < .5) later('bear', .9, true); else if (Math.random() < .75) later(S.players.length > 1 && Math.random() < .6 ? 'pair' : 'start', .9, true);
