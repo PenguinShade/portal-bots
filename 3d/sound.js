@@ -1,60 +1,39 @@
-// Sound for Portal Bots 3D. The music is the 2D game's own loop. Everything is made from oscillators.
+// Sound for Portal Bots 3D. Everything is made from oscillators and noise.
 (function () {
 'use strict';
 let ac = null;
-const music = { on: true, playing: false, next: 0, step: 0, out: null, send: null, noise: null };
-const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-const CHORDS = [[45, 57, 60, 64, 67], [41, 53, 57, 60, 64], [48, 55, 60, 64, 69], [43, 55, 59, 62, 64]]; // bass, then four arp notes
-const ARP = [1, 3, 2, 4, 3, 2, 4, 1, 2, 4, 3, 1, 4, 2, 3, 4];
-const LEAD = [76, 0, 0, 72, 0, 0, 74, 0, 76, 0, 0, 79, 0, 0, 76, 0, 74, 0, 0, 72, 0, 0, 69, 0, 72, 0, 0, 0, 0, 0, 0, 0];
+/* ---------- the music: quiet lab air ---------- */
+// A held chord that slowly turns into the next one, a low hum, a breath of air, and now and then a glassy note or two far-off blips. No beat and no tune, so it stays behind the puzzle.
+const music = { on: true, playing: false, out: null, room: null, chord: 0, next: 0, bell: 0, blip: 0 };
+const CHORDS = [[45, 57, 59, 64, 67], [41, 55, 57, 64, 69], [48, 55, 59, 64, 66], [40, 55, 59, 62, 69]], HOLD = 15, LOUD = .11; // the lowest note first, and seconds to a chord
+const hz = m => 440 * Math.pow(2, (m - 69) / 12), some = (a, b) => a + Math.random() * (b - a);
+function noise(s) { const buf = ac.createBuffer(1, ac.sampleRate * s, ac.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return buf; }
 function musicSetup() {
-	music.out = ac.createGain(); music.out.gain.value = .55; music.out.connect(ac.destination);
-	const d = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain();
-	d.delayTime.value = 60 / 104 * .75; fb.gain.value = .35; wet.gain.value = .5;
-	music.send = ac.createGain(); music.send.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(music.out);
-	const buf = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate), ch = buf.getChannelData(0);
-	for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-	music.noise = buf;
-}
-function note(t, f, dur, type, vol, cut, echo) {
-	const o = ac.createOscillator(), a = ac.createGain(), fl = ac.createBiquadFilter();
-	o.type = type; o.frequency.setValueAtTime(f, t);
-	fl.type = 'lowpass'; fl.frequency.setValueAtTime(cut, t); fl.frequency.exponentialRampToValueAtTime(Math.max(200, cut * .3), t + dur);
-	a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(vol, t + .008); a.gain.exponentialRampToValueAtTime(.0005, t + dur);
-	o.connect(fl); fl.connect(a); a.connect(music.out); if (echo) a.connect(music.send);
-	o.start(t); o.stop(t + dur + .03);
-}
-function drum(t, kind) {
-	if (kind === 'kick') {
-		const o = ac.createOscillator(), a = ac.createGain();
-		o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .12);
-		a.gain.setValueAtTime(.22, t); a.gain.exponentialRampToValueAtTime(.001, t + .16);
-		o.connect(a); a.connect(music.out); o.start(t); o.stop(t + .18);
-	} else {
-		const n = ac.createBufferSource(), a = ac.createGain(), fl = ac.createBiquadFilter();
-		n.buffer = music.noise; fl.type = 'highpass'; fl.frequency.value = kind === 'snare' ? 1800 : 7000;
-		a.gain.setValueAtTime(kind === 'snare' ? .07 : .035, t); a.gain.exponentialRampToValueAtTime(.001, t + (kind === 'snare' ? .12 : .04));
-		n.connect(fl); fl.connect(a); a.connect(music.out); n.start(t); n.stop(t + .15);
+	music.out = ac.createGain(); music.out.gain.value = 0; music.out.connect(ac.destination);
+	const echo = ac.createBuffer(2, ac.sampleRate * 4, ac.sampleRate), wet = ac.createGain(); // a big empty room
+	for (let c = 0; c < 2; c++) { const ch = echo.getChannelData(c); let soft = 0; for (let i = 0; i < ch.length; i++) { soft += (Math.random() * 2 - 1 - soft) * .35; ch[i] = soft * Math.pow(1 - i / ch.length, 3.2); } }
+	music.room = ac.createConvolver(); music.room.buffer = echo; wet.gain.value = .9; music.room.connect(wet); wet.connect(music.out);
+	for (const [f, vol, slow] of [[55, .05, .05], [82.4, .022, .083], [110.3, .012, .031]]) { // the hum of machines behind the wall
+		const o = ac.createOscillator(), a = ac.createGain(), l = ac.createOscillator(), d = ac.createGain(); o.frequency.value = f; a.gain.value = vol; l.frequency.value = slow; d.gain.value = vol * .5; l.connect(d); d.connect(a.gain); o.connect(a); a.connect(music.out); o.start(); l.start();
 	}
+	const air = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(); air.buffer = noise(3); air.loop = true; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = .5; a.gain.value = .006; air.connect(f); f.connect(a); a.connect(music.out); air.start();
 }
-function musicStep(i, t) {
-	const bar = Math.floor(i / 16), s = i % 16, c = CHORDS[Math.floor(bar / 2) % 4], lap = Math.floor(i / 128) % 2;
-	if (s % 4 === 0) drum(t, 'kick');
-	if (s % 4 === 2) drum(t, 'hat');
-	if (bar % 2 === 1 && (s === 4 || s === 12)) drum(t, 'snare');
-	if ([0, 3, 6, 8, 11, 14].includes(s)) note(t, hz(c[0]), .2, 'sawtooth', .1, 700, false);
-	note(t, hz(c[ARP[s]] + (bar % 4 === 3 && s > 11 ? 12 : 0)), .13, 'square', .035, 2600, true);
-	const l = LEAD[i % 32];
-	if (lap === 1 && l) note(t, hz(l), .32, 'triangle', .07, 3000, true);
+function pad(t, notes) { // fades in for 5 seconds and out for 7, so one chord melts into the next
+	const f = ac.createBiquadFilter(), g = ac.createGain(), end = t + HOLD + 7; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.linearRampToValueAtTime(820, t + 8); f.frequency.linearRampToValueAtTime(380, end);
+	g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 5); g.gain.setValueAtTime(1, t + HOLD); g.gain.linearRampToValueAtTime(0, end); f.connect(g); g.connect(music.out); g.connect(music.room);
+	notes.forEach((m, i) => { for (const off of [-4, 4]) { const o = ac.createOscillator(), a = ac.createGain(); o.type = i ? 'triangle' : 'sine'; o.frequency.value = hz(m); o.detune.value = off + some(-2, 2); a.gain.value = i ? .013 : .022; o.connect(a); a.connect(f); o.start(t); o.stop(end + .1); } });
+}
+function glass(t, m, vol) {
+	const o = ac.createOscillator(), w = ac.createOscillator(), k = ac.createGain(), a = ac.createGain(), f = hz(m); o.frequency.value = f; w.frequency.value = f * 3.5; k.gain.setValueAtTime(f * .7, t); k.gain.exponentialRampToValueAtTime(1, t + .7); w.connect(k); k.connect(o.frequency);
+	a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(vol, t + .012); a.gain.exponentialRampToValueAtTime(.0002, t + 2.6); o.connect(a); a.connect(music.room); for (const q of [o, w]) { q.start(t); q.stop(t + 2.7); }
 }
 function musicTick() {
-	if (!ac || ac.state !== 'running') return;
-	if (!music.out) musicSetup();
-	music.out.gain.value = music.on && music.playing ? .4 : 0;
-	if (!music.on || !music.playing) { music.next = 0; return; }
-	const spb = 60 / 104 / 4;
-	if (music.next < ac.currentTime) music.next = ac.currentTime + .05;
-	while (music.next < ac.currentTime + .4) { musicStep(music.step, music.next); music.next += spb; music.step = (music.step + 1) % 256; }
+	if (!ac || ac.state !== 'running') return; if (!music.out) musicSetup();
+	const now = ac.currentTime, on = music.on && music.playing; music.out.gain.setTargetAtTime(on ? LOUD : 0, now, on ? .5 : .15);
+	if (!on) return;
+	if (now + .3 > music.next) { music.next = Math.max(music.next, now + .05); pad(music.next, CHORDS[music.chord % 4]); music.chord++; if (!music.bell) music.bell = now + 6; if (!music.blip) music.blip = now + 18; music.next += HOLD; }
+	if (now > music.bell) { const c = CHORDS[(music.chord + 3) % 4], pick = () => c[1 + Math.floor(Math.random() * 4)] + (Math.random() < .5 ? 12 : 24); glass(now + .05, pick(), .022); if (Math.random() < .4) glass(now + some(.35, .7), pick(), .014); music.bell = now + some(4, 10); }
+	if (now > music.blip) { const f = Math.random() < .5 ? 88 : 91; glass(now + .05, f, .006); glass(now + .28, f + 5, .006); music.blip = now + some(22, 45); }
 }
 setInterval(musicTick, 100);
 function beep(f0, f1, dur, type, vol, wait) {
@@ -69,14 +48,13 @@ let wind = null;
 function fast(v) {
 	if (!ac || ac.state !== 'running') return;
 	if (!wind) {
-		const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-		const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = buf; n.loop = true; f.type = 'bandpass'; f.Q.value = .8; g.gain.value = 0; n.connect(f); f.connect(g); g.connect(ac.destination); n.start(); wind = { f, g };
+		const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise(2); n.loop = true; f.type = 'bandpass'; f.Q.value = .8; g.gain.value = 0; n.connect(f); f.connect(g); g.connect(ac.destination); n.start(); wind = { f, g };
 	}
 	const k = Math.max(0, Math.min(1, (v - 9) / 21)); wind.g.gain.setTargetAtTime(k * k * .22, ac.currentTime, .06); wind.f.frequency.setTargetAtTime(300 + k * 900, ac.currentTime, .06);
 }
 function boom(vol, dur, wait) { // a long rumble that gets lower, with a thump under it
-	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + (wait || 0), n = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(), buf = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), ch = buf.getChannelData(0);
-	for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; n.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(70, t + dur); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(a); a.connect(ac.destination); n.start(t); beep(120, 28, dur * .7, 'sine', vol * .9, wait);
+	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + (wait || 0), n = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
+	n.buffer = noise(dur); f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(70, t + dur); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(a); a.connect(ac.destination); n.start(t); beep(120, 28, dur * .7, 'sine', vol * .9, wait);
 }
 function play(e) {
 	const t = e.t;

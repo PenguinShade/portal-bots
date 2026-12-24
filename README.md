@@ -104,7 +104,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 | `3d/view.js` | The drawing |
 | `3d/touch.js` | The touch controls for phones and tablets |
 | `3d/game.js` | Menus, controllers, split screen, saved progress |
-| `3d/sound.js` | Sound and music |
+| `3d/sound.js` | Sound, and quiet lab music with no beat |
 | `3d/three.min.js` | The parts of [three.js](https://threejs.org) 0.188.0 the game uses, in one file (MIT license, in `3d/three.LICENSE`) |
 
 ## Test
