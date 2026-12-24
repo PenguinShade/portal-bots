@@ -87,6 +87,8 @@ There are 20 rooms for **1 Player** and 21 for **2 Players**, who share a split 
 
 With two controllers, each player uses one. With one controller, player 1 has the keyboard and mouse and player 2 the controller. 2 Players needs at least one controller. The pause menu sets each player's look speed and up-and-down direction, the split (side by side, or top and bottom), and swaps the controllers. The `[` and `]` keys skip back and forward a room, and M turns the music on or off.
 
+The music is four songs of its own that take turns: one quiet and ambient with no beat, and three slow retro beats made of old-synthesizer sounds. Music in Settings or the pause menu picks all songs, only the ambient one, only the beats, or off, and you hear your pick right there.
+
 On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, Crouch, blue, red and, in rooms with something to pick up, Box or Bomb. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. The phone's back button steps out one level: from a room to the pause menu, from Settings or a finished room to the main menu, and from the main menu out of the game. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
 
 **Bombs** tick in the last two rooms for 1 Player and the last three for 2 Players. If the time runs out before everybody is home, a huge explosion ends the room and it starts over. What sets a bomb off depends on the room: it ticks from the start, or it starts when a button is pressed, when a light reaches its target, or when somebody first picks it up. The time left shows on the bomb and at the top of the screen, and turns red for the last 10 seconds. Pausing stops it. A bomb you can pick up works like a box: it holds down a button, stops a light and can be thrown. Dropping it is safe.
@@ -109,7 +111,8 @@ The two halves of the mark in the middle of the screen light up when that portal
 | `3d/lines.js` | Everything Miss Take can say |
 | `3d/narrator.js` | When she says it, and her words on the screen |
 | `3d/voice/` | The recordings of her lines |
-| `3d/sound.js` | Sound, and quiet lab music with no beat |
+| `3d/sound.js` | Sound, and playing Miss Take's recordings |
+| `3d/music.js` | The four songs |
 | `3d/three.min.js` | The parts of [three.js](https://threejs.org) 0.188.0 the game uses, in one file (MIT license, in `3d/three.LICENSE`) |
 
 ## Test

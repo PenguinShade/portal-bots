@@ -113,7 +113,10 @@ async function onALaptop(name) {
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
 	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 21', 'A picks one');
 	await page.evaluate(() => { MISS.hush(); MISS.say('win', true); }); await press(START); say(await at(page, 'pause'), 'Start pauses'); say(await page.locator('#talk').isHidden(), 'and stops the narrator'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
-	await page.keyboard.press('Escape'); await at(page, 'pause'); await page.locator('.row >> text=Expert mode').click(); await page.keyboard.press('Escape'); await at(page, 'play');
+	await page.keyboard.press('Escape'); await at(page, 'pause'); const heard = [], music = page.locator('.row', { hasText: 'Music' });
+	for (let i = 0; i < 4; i++) { await music.click(); await page.waitForTimeout(250); heard.push((await music.locator('span').textContent()) + '=' + await page.evaluate(() => SND.music.on ? SND.music.now.kind : 'nothing')); }
+	say(/^ambient=ambient,beats=beats,off=nothing,all songs=(ambient|beats)$/.test(heard.join()), 'Music picks which songs play', heard.join());
+	await page.locator('.row >> text=Expert mode').click(); await page.keyboard.press('Escape'); await at(page, 'play');
 	say(await page.evaluate(() => !!__game3d.S.bear && __game3d.set.expert), 'expert mode can be turned on in the middle of a room');
 	await page.evaluate(() => { const S = __game3d.S, p = S.players[0], b = S.bear; b.wake = 0; b.path = []; b.p = [p.p[0], p.p[1] - .46, p.p[2] + .3]; });
 	say(await until(page, () => [...document.querySelectorAll('.news.on')].map(e => e.textContent).join() === 'The bear got you!,The bear got your friend!'), 'both players are told when the bear gets one of them'); await page.waitForTimeout(400); await shot('6-caught');

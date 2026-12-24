@@ -6,9 +6,9 @@ let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefine
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
 const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
-const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, voice: true, swap: false, expert: false }, store.get('settings', {}));
+const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, songs: 'all', voice: true, swap: false, expert: false }, store.get('settings', {}));
 const save = () => store.set('settings', set);
-SND.music.on = set.music; MISS.on = set.voice;
+SND.music.on = set.music; SND.music.pick = set.songs; MISS.on = set.voice;
 
 let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT = 0, sel = 0, rowSel = 0, from = 'menu', pads = [], pad0 = 0;
 const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)));
@@ -141,11 +141,13 @@ function rows() {
 	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
 	out.push(['Expert mode', set.expert ? 'a bear chases you' : 'off', null, toggleExpert]);
-	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic], ['Narrator', set.voice ? 'on' : 'off', null, () => { MISS.on = set.voice = !set.voice; }]);
+	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? TUNES[set.songs] : 'off', null, pickMusic], ['Narrator', set.voice ? 'on' : 'off', null, () => { MISS.on = set.voice = !set.voice; }]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
 	return out;
 }
 function toggleExpert() { set.expert = !set.expert; save(); if (S && S !== demo) S.setExpert(set.expert); SND.play({ t: set.expert ? 'growl' : 'move' }); if (screen === 'menu') drawMenu(); }
+const TUNES = { all: 'all songs', ambient: 'ambient', beats: 'beats' };
+function pickMusic(d) { const q = [...Object.keys(TUNES), 'off'], n = q[(q.indexOf(set.music ? set.songs : 'off') + d + q.length) % q.length]; SND.music.on = set.music = n !== 'off'; if (set.music) SND.music.pick = set.songs = n; SND.music.playing = true; } // you hear what you pick while the settings are open
 function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(); }
 function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : 'Paused'; $('plist').innerHTML = rows().map((r, i) => `<div class="row${rowSel === i ? ' sel' : ''}" data-i="${i}">${r[0]}<span>${r[1]}</span></div>`).join(''); }
 function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }

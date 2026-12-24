@@ -1,41 +1,9 @@
-// Sound for Portal Bots 3D. Everything is made from oscillators and noise, except Miss Take's voice, which is recorded.
+// Sound for Portal Bots 3D, except the music, which is in music.js. Everything is made from oscillators and noise, but for Miss Take's voice, which is recorded.
 (function () {
 'use strict';
 let ac = null, talk = null; // talk: the line she is saying
-/* ---------- the music: quiet lab air ---------- */
-// A held chord that slowly turns into the next one, a low hum, a breath of air, and now and then a glassy note or two far-off blips. No beat and no tune, so it stays behind the puzzle.
-const music = { on: true, playing: false, out: null, room: null, chord: 0, next: 0, bell: 0, blip: 0 };
-const CHORDS = [[45, 57, 59, 64, 67], [41, 55, 57, 64, 69], [48, 55, 59, 64, 66], [40, 55, 59, 62, 69]], HOLD = 15, LOUD = .11, VOICE = .8; // the lowest note first, and seconds to a chord
-const hz = m => 440 * Math.pow(2, (m - 69) / 12), some = (a, b) => a + Math.random() * (b - a);
+const VOICE = .8;
 function noise(s) { const buf = ac.createBuffer(1, ac.sampleRate * s, ac.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return buf; }
-function musicSetup() {
-	music.out = ac.createGain(); music.out.gain.value = 0; music.out.connect(ac.destination);
-	const echo = ac.createBuffer(2, ac.sampleRate * 4, ac.sampleRate), wet = ac.createGain(); // a big empty room
-	for (let c = 0; c < 2; c++) { const ch = echo.getChannelData(c); let soft = 0; for (let i = 0; i < ch.length; i++) { soft += (Math.random() * 2 - 1 - soft) * .35; ch[i] = soft * Math.pow(1 - i / ch.length, 3.2); } }
-	music.room = ac.createConvolver(); music.room.buffer = echo; wet.gain.value = .9; music.room.connect(wet); wet.connect(music.out);
-	for (const [f, vol, slow] of [[55, .05, .05], [82.4, .022, .083], [110.3, .012, .031]]) { // the hum of machines behind the wall
-		const o = ac.createOscillator(), a = ac.createGain(), l = ac.createOscillator(), d = ac.createGain(); o.frequency.value = f; a.gain.value = vol; l.frequency.value = slow; d.gain.value = vol * .5; l.connect(d); d.connect(a.gain); o.connect(a); a.connect(music.out); o.start(); l.start();
-	}
-	const air = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(); air.buffer = noise(3); air.loop = true; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = .5; a.gain.value = .006; air.connect(f); f.connect(a); a.connect(music.out); air.start();
-}
-function pad(t, notes) { // fades in for 5 seconds and out for 7, so one chord melts into the next
-	const f = ac.createBiquadFilter(), g = ac.createGain(), end = t + HOLD + 7; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.linearRampToValueAtTime(820, t + 8); f.frequency.linearRampToValueAtTime(380, end);
-	g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 5); g.gain.setValueAtTime(1, t + HOLD); g.gain.linearRampToValueAtTime(0, end); f.connect(g); g.connect(music.out); g.connect(music.room);
-	notes.forEach((m, i) => { for (const off of [-4, 4]) { const o = ac.createOscillator(), a = ac.createGain(); o.type = i ? 'triangle' : 'sine'; o.frequency.value = hz(m); o.detune.value = off + some(-2, 2); a.gain.value = i ? .013 : .022; o.connect(a); a.connect(f); o.start(t); o.stop(end + .1); } });
-}
-function glass(t, m, vol) {
-	const o = ac.createOscillator(), w = ac.createOscillator(), k = ac.createGain(), a = ac.createGain(), f = hz(m); o.frequency.value = f; w.frequency.value = f * 3.5; k.gain.setValueAtTime(f * .7, t); k.gain.exponentialRampToValueAtTime(1, t + .7); w.connect(k); k.connect(o.frequency);
-	a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(vol, t + .012); a.gain.exponentialRampToValueAtTime(.0002, t + 2.6); o.connect(a); a.connect(music.room); for (const q of [o, w]) { q.start(t); q.stop(t + 2.7); }
-}
-function musicTick() {
-	if (!ac || ac.state !== 'running') return; if (!music.out) musicSetup();
-	const now = ac.currentTime, on = music.on && music.playing; music.out.gain.setTargetAtTime(on ? talk ? LOUD * .5 : LOUD : 0, now, on ? .5 : .15);
-	if (!on) return;
-	if (now + .3 > music.next) { music.next = Math.max(music.next, now + .05); pad(music.next, CHORDS[music.chord % 4]); music.chord++; if (!music.bell) music.bell = now + 6; if (!music.blip) music.blip = now + 18; music.next += HOLD; }
-	if (now > music.bell) { const c = CHORDS[(music.chord + 3) % 4], pick = () => c[1 + Math.floor(Math.random() * 4)] + (Math.random() < .5 ? 12 : 24); glass(now + .05, pick(), .022); if (Math.random() < .4) glass(now + some(.35, .7), pick(), .014); music.bell = now + some(4, 10); }
-	if (now > music.blip) { const f = Math.random() < .5 ? 88 : 91; glass(now + .05, f, .006); glass(now + .28, f + 5, .006); music.blip = now + some(22, 45); }
-}
-setInterval(musicTick, 100);
 function beep(f0, f1, dur, type, vol, wait) {
 	if (!ac || ac.state !== 'running') return;
 	const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime + (wait || 0);
@@ -94,5 +62,5 @@ async function say(id) {
 	const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = c; g.gain.value = VOICE; n.connect(g); g.connect(ac.destination); n.onended = () => { if (talk === me) talk = null; }; n.start(); Object.assign(me, { n, g }); return c.duration;
 }
 function hush() { if (talk && talk.n) { talk.g.gain.setTargetAtTime(0, ac.currentTime, .03); talk.n.stop(ac.currentTime + .2); } talk = null; }
-window.SND = { music, play, fast, say, hush, get talking() { return !!(talk && talk.n); }, wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} } };
+window.SND = { music: null, play, fast, say, hush, get ac() { return ac; }, get speaking() { return !!talk; }, get talking() { return !!(talk && talk.n); }, wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} } };
 })();
