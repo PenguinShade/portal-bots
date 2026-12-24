@@ -87,7 +87,9 @@ There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split sc
 
 With two controllers, each player uses one. With one controller, player 1 has the keyboard and mouse and player 2 the controller. 2 Players needs at least one controller. The pause menu sets each player's look speed and up-and-down direction, the split (side by side, or top and bottom), and swaps the controllers. The `[` and `]` keys skip back and forward a room, and M turns the music on or off.
 
-On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, Crouch, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
+On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, Crouch, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. The phone's back button steps out one level: from a room to the pause menu, from Settings or a finished room to the main menu, and from the main menu out of the game. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
+
+After a win you can go on to the next room, play the same one again (to get a missed star, say) or go to the main menu.
 
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
 
@@ -104,3 +106,5 @@ The two halves of the mark in the middle of the screen light up when that portal
 ## Test
 
 `node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, and checks that walking, jumping and portals alone can't skip the puzzles.
+
+`npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.

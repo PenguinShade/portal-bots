@@ -1,0 +1,164 @@
+// Plays the menus, touch controls and split screen of Portal Bots 3D in a real browser, and saves screenshots in gallery/. Sound stays off.
+// Run: npm install once, then npm run test:gallery      Add a name from SIZES to run only that one. It fails if a check fails.
+import fs from 'node:fs';
+import { chromium, devices } from 'playwright';
+
+const ROOT = new URL('../', import.meta.url).pathname, OUT = ROOT + 'gallery/';
+const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/json' };
+const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
+const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
+const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+const slowGraphics = process.platform === 'linux'; // the publish workflow has no graphics card
+const only = process.argv[2];
+let failed = 0;
+fs.mkdirSync(OUT, { recursive: true });
+
+const browser = await chromium.launch({ args: ['--mute-audio', ...slowGraphics ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
+const jobs = { phone: onAPhone, 'phone-sideways': onAPhone, laptop: onALaptop, loading: whileLoading };
+const done = await Promise.allSettled(Object.entries(jobs).filter(([name]) => !only || only === name).map(([name, job]) => job(name)));
+for (const r of done) if (r.status === 'rejected') { failed++; console.log('FAIL ', r.reason.stack); }
+await browser.close();
+console.log(failed ? failed + ' failed' : 'all good');
+process.exit(failed ? 1 : 0);
+
+async function onAPhone(name) {
+	const t = await open(name), { page, say, shot } = t, touch = await fingers(t), view = page.viewportSize();
+	say(await page.locator('#stamp').textContent() === PUSHED_TEXT, 'the menu shows when it was pushed', await page.locator('#stamp').textContent());
+	say(!await overlap(page, '#stamp', '#gear') && !await overlap(page, '#stamp', '#keys'), 'the pushed time covers nothing');
+	say(!await overlap(page, '#gear', '#keys') && !await overlap(page, '#fs', '#keys'), 'the menu buttons cover no text');
+	say(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+	say(await sameSize(page), 'the room numbers are all one size');
+	await shot('1-menu');
+
+	await touch.tap('.card[data-i="0"] [data-r="3"]');
+	say(await until(page, () => __game3d.screen === 'play'), 'tapping a room number starts it');
+	await page.waitForTimeout(500);
+	const controls = ['#tjump', '#tone', '#ttwo', '#tduck', '#tgrab', '#tpause', '#stick'];
+	for (const id of controls) { const b = await page.locator(id).boundingBox(); say(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= view.width && b.y + b.height <= view.height, id + ' is on the screen'); }
+	for (const [i, a] of controls.entries()) for (const b of [...controls.slice(i + 1), '#stamp']) if (await overlap(page, a, b, true)) say(false, a + ' and ' + b + ' overlap');
+	await shot('2-room-4');
+
+	const before = await robot(page);
+	await touch.drag(view.width * .2, view.height * .75, 0, -60, 700);
+	say((await robot(page)).z > before.z + .5, 'the left thumb walks');
+	await touch.drag(view.width * .7, view.height * .4, 90, 0, 200);
+	say(Math.abs((await robot(page)).yaw - before.yaw) > .2, 'the right thumb looks round');
+	await touch.press('#tjump'); say(await until(page, () => __game3d.S.players[0].v[1] > 1), 'Jump jumps');
+	await until(page, () => __game3d.S.players[0].ground);
+	await touch.tap('#tduck'); say(await until(page, () => __game3d.S.players[0].low), 'Crouch crouches');
+	await touch.tap('#tduck'); say(await until(page, () => !__game3d.S.players[0].low), 'Crouch again stands up');
+	await aim(page, 7.5, 2.5, 0); await touch.tap('#tone'); say(await until(page, () => !!__game3d.S.portals.b), 'the blue button shoots the blue portal');
+	await aim(page, 3.5, 2.5, 0); await touch.tap('#ttwo'); say(await until(page, () => !!__game3d.S.portals.r), 'the red button shoots the red portal');
+
+	await page.goBack(); say(await at(page, 'pause'), 'the back button pauses a room');
+	await shot('3-paused');
+	await page.goBack(); say(await at(page, 'play'), 'the back button closes the pause screen');
+	say(await page.evaluate(() => !!__game3d.S.portals.b), 'the room is as it was');
+	if (await page.evaluate(() => !!document.fullscreenElement)) {
+		await page.evaluate(() => document.exitFullscreen()); say(await at(page, 'pause'), 'leaving full screen pauses a room');
+		await page.goBack(); await page.waitForTimeout(200); say(await at(page, 'pause'), 'a back step that comes with it leaves the room paused');
+		await touch.tap('.row >> text=Keep playing'); await at(page, 'play');
+	} else console.log(`     [${name}] no full screen here, so leaving it was not checked`);
+	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); say(await at(page, 'menu'), 'Main menu leaves the room');
+	await touch.tap('#gear'); await at(page, 'pause'); await page.goBack(); say(await at(page, 'menu'), 'the back button closes Settings');
+
+	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
+	await shot('4-won');
+	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
+	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
+	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
+	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'Play it again starts the same room');
+	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 8', 'Next room goes on');
+	await win(page); await page.goBack(); say(await at(page, 'menu'), 'the back button leaves a finished room for the menu');
+	await page.goBack(); say(await page.waitForURL('**/hub', { timeout: 5000 }).then(() => true, () => false), 'one press on the menu leaves the game');
+	await t.end();
+}
+
+async function onALaptop(name) {
+	const t = await open(name), { page, say, shot } = t, keys = () => page.locator('#keys').innerText(), pads = n => page.evaluate(n => { window.pads = window.pads.slice(0, n); while (window.pads.length < n) window.pads.push({ ...structuredClone(LOOKS), index: window.pads.length }); }, n);
+	await page.evaluate(q => { window.LOOKS = q; }, LOOKS_LIKE_A_PAD);
+	say(await page.locator('#stamp').textContent() === PUSHED_TEXT, 'the menu shows when it was pushed');
+	say(await sameSize(page), 'the room numbers are all one size');
+	say(/Keyboard/.test(await keys()) && !/Controller/.test(await keys()), 'with no controller, the menu lists only the keyboard');
+	await shot('1-menu');
+	await pads(1); await page.waitForTimeout(200);
+	say(!/Keyboard/.test(await keys()) && /Controller/.test(await keys()), 'with a controller, 1 Player lists only the controller');
+	await shot('2-menu-controller');
+	await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
+	say(/Keyboard/.test(await keys()) && /Controller/.test(await keys()), 'with one controller, 2 Players lists both');
+
+	await pads(2); await page.waitForTimeout(200); await page.keyboard.press('Enter');
+	say(await at(page, 'play') && await page.evaluate(() => __game3d.S.players.length === 2 && __game3d.frames().length === 2), '2 Players splits the screen');
+	const before = [await robot(page, 0), await robot(page, 1)];
+	await page.evaluate(() => { pads[1].axes[1] = -1; }); await page.waitForTimeout(700); await page.evaluate(() => { pads[1].axes[1] = 0; });
+	const after = [await robot(page, 0), await robot(page, 1)];
+	say(after[1].z > before[1].z + .5 && Math.abs(after[0].z - before[0].z) < .1, 'the second controller moves only the second robot');
+	await page.evaluate(() => { pads[0].axes[2] = 1; }); await page.waitForTimeout(400); await page.evaluate(() => { pads[0].axes[2] = 0; });
+	say(Math.abs((await robot(page, 0)).yaw - before[0].yaw) > .2, 'the first controller turns the first robot');
+	await shot('3-split-screen');
+	await win(page); await shot('4-won');
+	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await page.waitForTimeout(120); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await page.waitForTimeout(120); };
+	const RIGHT = 15, A = 0, START = 9;
+	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
+	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'A picks one');
+	await press(START); await at(page, 'pause'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
+	await pads(0); say(await at(page, 'pause') && await page.locator('#ptitle').textContent() === 'Controller lost', 'losing a controller pauses');
+	await t.end();
+}
+
+async function whileLoading(name) {
+	const slow = await open(name, { hold: 'game.js' });
+	slow.say(/^Loading/.test(await slow.page.locator('#loading').innerText()), 'a slow page says Loading');
+	await slow.page.waitForTimeout(300); await slow.shot('1-slow'); slow.letGo(); slow.say(await until(slow.page, () => !document.getElementById('loading')), 'the message goes once the game shows'); await slow.end();
+	const lost = await open(name, { lose: 'three.min.js' });
+	lost.say(await until(lost.page, () => /didn't load/.test(document.getElementById('loading').innerText)) && await onTop(lost.page, '#loading button'), 'a lost file says so and offers Try again');
+	await lost.shot('2-lost'); await lost.ctx.close();
+	const plain = await open(name, { pushedAt: null });
+	plain.say(await plain.page.locator('#stamp').textContent() === 'Not pushed', 'with no pushed time it says Not pushed'); await plain.end();
+}
+
+async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
+	const say = (ok, what, extra = '') => { if (!ok) failed++; console.log(`${ok ? 'ok   ' : 'FAIL '} [${name}] ${what} ${ok ? '' : extra}`); };
+	const ctx = await browser.newContext({ ...SIZES[name] || SIZES.phone, ...slowGraphics && { deviceScaleFactor: 1 }, locale: 'en-US', timezoneId: 'America/Denver' });
+	await ctx.addInitScript(() => { window.pads = []; navigator.getGamepads = () => window.pads; });
+	let letGo; const held = new Promise(r => { letGo = r; });
+	await ctx.route('http://game.test/**', async r => {
+		const f = new URL(r.request().url()).pathname.slice(1).replace(/\/$/, '/index.html');
+		if (f === 'hub') return r.fulfill({ body: 'the games hub', contentType: 'text/html' });
+		if (f === 'version.json') return r.fulfill({ json: { pushedAt } });
+		if (lose && f.endsWith(lose)) return r.abort(); if (hold && f.endsWith(hold)) await held;
+		return fs.existsSync(ROOT + f) ? r.fulfill({ body: fs.readFileSync(ROOT + f), contentType: TYPES[f.split('.').pop()] }) : r.fulfill({ status: 404, body: '' });
+	});
+	const page = await ctx.newPage(), errors = [];
+	page.on('pageerror', e => errors.push(e.message));
+	await page.goto('http://game.test/hub'); await page.goto('http://game.test/3d/', { waitUntil: hold ? 'commit' : 'load' });
+	if (hold) await page.waitForSelector('#loading');
+	else if (!lose) { await page.waitForFunction(() => window.__game3d && !document.getElementById('loading'), null, { timeout: 30000 }); await page.waitForTimeout(200); }
+	return { page, ctx, say, letGo, shot: n => page.screenshot({ path: `${OUT}${name}-${n}.png`, scale: 'css' }), end() { say(!errors.length, 'no errors', errors.join(' | ')); return ctx.close(); } };
+}
+
+async function fingers({ page, ctx }) { // real touches, one finger at a time
+	const cdp = await ctx.newCDPSession(page), send = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+	const middle = async sel => { const b = await page.locator(sel).first().boundingBox({ timeout: 3000 }); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+	const press = async sel => { await send('touchStart', await middle(sel)); await page.waitForTimeout(40); await send('touchEnd'); };
+	return { press, tap: press, async drag(x, y, dx, dy, holdFor) { await send('touchStart', { x, y }); for (let i = 1; i <= 8; i++) { await send('touchMove', { x: x + dx * i / 8, y: y + dy * i / 8 }); await page.waitForTimeout(16); } await page.waitForTimeout(holdFor); await send('touchEnd'); } };
+}
+
+function until(page, f) { return page.waitForFunction(f, null, { timeout: 8000 }).then(() => true, () => false); }
+function at(page, screen) { return page.waitForFunction(q => __game3d.screen === q, screen, { timeout: 8000 }).then(() => true, () => false); }
+function robot(page, i = 0) { return page.evaluate(i => { const p = __game3d.S.players[i]; return { x: p.p[0], z: p.p[2], yaw: p.yaw }; }, i); }
+function onTop(page, sel) { return page.locator(sel).evaluate(e => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }); } // visible, with nothing over it
+function sameSize(page) { return page.locator('.rooms i').evaluateAll(q => new Set(q.map(e => { const b = e.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); })).size === 1); }
+function roomShown(page) { return page.locator('#where').textContent(); }
+function aim(page, x, y, z) { return page.evaluate(([x, y, z]) => { const S = __game3d.S, p = S.players[0], e = S.eyeState(p).p, d = [x - e[0], y - e[1], z - e[2]]; p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); }, [x, y, z]); }
+async function win(page) { // puts each robot on its exit
+	await page.evaluate(() => { const S = __game3d.S; S.players.forEach((p, i) => { const e = S.R.exits.find(q => q.who === i) || S.R.exits[0]; p.p = [e.p[0], e.p[1] + .8, e.p[2]]; p.v = [0, 0, 0]; }); });
+	await at(page, 'result'); await page.waitForFunction(() => __game3d.S.winT > 1.6);
+}
+function overlap(page, a, b, round = false) {
+	return page.evaluate(([a, b, round]) => {
+		const [p, q] = [a, b].map(s => document.querySelector(s).getBoundingClientRect()); if (!p.width || !q.width) return false;
+		if (round && b !== '#stamp') return Math.hypot(p.x + p.width / 2 - q.x - q.width / 2, p.y + p.height / 2 - q.y - q.height / 2) < (Math.min(p.width, p.height) + Math.min(q.width, q.height)) / 2;
+		return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+	}, [a, b, round]);
+}

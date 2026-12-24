@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const $ = id => document.getElementById(id), cv = $('c'), { SOLO, COOP } = ROOMS, SETS = [SOLO, COOP], v = PB.v;
-let view; try { view = new View(cv); } catch (e) { $('sorry').style.display = 'flex'; throw e; }
+let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefined') $('sorry').style.display = 'flex'; throw e; } // with no View, its file didn't arrive: the loading message says so
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
 const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
@@ -102,11 +102,20 @@ function drawMenu() {
 		$('keys').innerHTML = `Left thumb moves, right thumb drags to look. Tap <b>blue</b> or <b>red</b> to shoot a portal, or hold it and drag to aim, then let go.${n ? `<br><b>${n === 1 ? 'Controller' : n + ' controllers'} found.</b>` : ''}`; return;
 	}
 	$('say').innerHTML = (sel === 1 && !n ? '2 Players needs at least one controller. Press a button on it to wake it up.' : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel === 1 && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
-	$('keys').innerHTML = `<b>Menu:</b> left and right pick a game, up and down pick a room, A or Enter starts, Start or P opens settings<br><b>Controller:</b> left stick moves, right stick looks, A jumps, left and right triggers shoot your two portals, B crouches, X or Y picks up and sets down, click a stick to point<br><b>Keyboard and mouse:</b> W A S D and mouse, Space jumps, left and right click shoot, C or Shift crouches, E picks up, V points, R starts the room over`;
+	const keyboard = !n || sel === 1 && n === 1; // only what somebody is about to use
+	$('keys').innerHTML = [
+		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, triggers shoot portals, B crouches, X picks up',
+		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, left and right click shoot portals, C crouches, E picks up',
+		n ? 'Left stick picks a game and a room, A starts it, Start opens settings' : 'Arrow keys pick a game and a room, Enter starts it, P opens settings',
+	].filter(Boolean).join('<br>');
 }
 $('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.i; if (e.target.dataset.r != null) { pick[sel] = +e.target.dataset.r; if (TOUCH.on) { begin(); return; } SND.play({ t: 'move' }); drawMenu(); return; } begin(); });
 let need = false;
-const show = s => { screen = s; TOUCH.clear(); $('gear').style.display = s === 'menu' ? 'block' : 'none'; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' || !document.documentElement.requestFullscreen ? 'none' : 'block'; awake(s === 'play'); SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+const show = s => { screen = s; TOUCH.clear(); $('gear').style.display = s === 'menu' ? 'block' : 'none'; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' || !document.documentElement.requestFullscreen ? 'none' : 'block'; awake(s === 'play'); arm(); SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+
+let armed = false; // The phone's back button steps out one level, as Escape does. An extra history entry catches it while a room or a panel is open.
+function arm() { if (armed || screen === 'menu') return; armed = true; history.pushState({ inside: true }, ''); }
+addEventListener('popstate', () => { armed = false; if (performance.now() - shrunk < 500) arm(); else if (screen === 'menu') history.back(); else if (screen === 'play') openPause(); else if (screen === 'pause' && from !== 'menu') resume(); else goMenu(); });
 
 let guard = null; function awake(on) { if (on && !guard && navigator.wakeLock) { guard = navigator.wakeLock.request('screen').catch(() => null); } else if (!on && guard) { guard.then(q => q && q.release().catch(() => {})); guard = null; } } // a phone would dim while a controller is doing the playing
 TOUCH.moved = () => { layout(); if (screen === 'menu') drawMenu(); if (screen === 'pause') drawRows(); };
@@ -127,11 +136,14 @@ function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(
 function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : 'Paused'; $('plist').innerHTML = rows().map((r, i) => `<div class="row${rowSel === i ? ' sel' : ''}" data-i="${i}">${r[0]}<span>${r[1]}</span></div>`).join(''); }
 function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }
 $('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; const d = +(e.target.dataset.d || 0); if (!d && r.querySelector('.step')) { drawRows(); return; } useRow(d); });
-$('result').addEventListener('click', () => { if (S.winT > 1) next(); });
-function openPause() { from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows(); }
+function openPause() {
+	from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows();
+	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start the room over`);
+}
 function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
 $('fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); $('fs').blur(); });
-document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+let shrunk = -1e9; // On Android the back button may only leave full screen, so that pauses a room too, and a back step arriving with it doesn't undo the pause
+document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (!document.fullscreenElement && TOUCH.on && screen === 'play') { shrunk = performance.now(); openPause(); } });
 
 /* ---------- rooms ---------- */
 function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1); ducked.fill(false); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
@@ -151,8 +163,17 @@ function finish() {
 	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
 	$('rtitle').textContent = last ? 'You finished every room!' : ['Home!', 'Nicely done!', 'That works!', 'Clever!'][room % 4];
 	$('rstats').innerHTML = `${S.shots} ${S.shots === 1 ? 'portal' : 'portals'} <em>best ${best.d}</em> &nbsp;·&nbsp; ${clock(t)} <em>best ${clock(best.t)}</em> &nbsp;·&nbsp; ${'★'.repeat(S.got)}${'☆'.repeat(S.stars.length - S.got)}`;
-	$('rnext').textContent = TOUCH.on ? (last ? 'Tap: back to the menu' : 'Tap: next room') : last ? 'A, Enter or click: back to the menu' : 'A, Enter or click: next room'; show('result');
+	again = 0; show('result'); drawPicks();
 }
+let again = 0; // the button picked after a win
+const choices = () => room === SETS[mode].length - 1 ? [['Main menu', next], ['Play it again', () => load(room)]] : [['Next room', next], ['Play it again', () => load(room)], ['Main menu', goMenu]];
+const settled = () => S.winT > 1.5; // so a jump pressed as the room ends doesn't pick a button
+function drawPicks() {
+	$('rpicks').innerHTML = choices().map((c, i) => `<button class="choice${i ? '' : ' main'}${i === again ? ' sel' : ''}" data-i="${i}">${c[0]}</button>`).join('');
+	$('rkeys').textContent = `Left and right choose, ${pads.length ? 'A' : 'Enter'} selects`;
+}
+function choose(i) { if (!settled()) return; SND.play({ t: 'pick' }); choices()[i][1](); }
+$('rpicks').addEventListener('click', e => { const b = e.target.closest('.choice'); if (b) choose(+b.dataset.i); });
 function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu(); } else load(room + 1); }
 
 /* ---------- every frame ---------- */
@@ -177,7 +198,13 @@ function tick(dt) {
 		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
 		roomT += dt;
 	}
-	if (screen === 'result') { if (S.winT > 1 && ui.ok) { next(); return; } for (const p of S.players) p.in = PB.blank(); }
+	if (screen === 'result') {
+		if (settled()) {
+			const n = choices().length, by = ui.right || ui.down ? 1 : ui.left || ui.up ? n - 1 : 0; if (by) { again = (again + by) % n; SND.play({ t: 'move' }); drawPicks(); }
+			if (ui.ok) { choose(again); return; } if (ui.again) { load(room); return; } if (ui.back) { goMenu(); return; }
+		}
+		for (const p of S.players) p.in = PB.blank();
+	}
 	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
 	for (const e of S.events) {
 		view.fx(e); SND.play(e);
@@ -197,7 +224,8 @@ function pace(ms) { // keep it smooth: fewer pixels first, then fewer portals in
 	if (slow > 40) { slow = 0; if (view.scale > .55) { view.scale = Math.max(.5, view.scale * .82); resize(); } else if (view.deep > 1) view.deep--; }
 	if (quick > 1200) { quick = 0; if (view.deep < 3) view.deep++; else if (view.scale < 1) { view.scale = Math.min(1, view.scale * 1.1); resize(); } }
 }
-function frame(now) { const ms = now - was, dt = Math.min(.05, ms / 1000 || .016); was = now; pace(ms); tick(dt); draw(dt); requestAnimationFrame(frame); }
+function frame(now) { const ms = now - was, dt = Math.min(.05, ms / 1000 || .016); was = now; pace(ms); tick(dt); draw(dt); if ($('loading')) $('loading').remove(); requestAnimationFrame(frame); }
+fetch('../version.json', { cache: 'no-cache' }).then(r => r.json()).then(q => { if (q.pushedAt) $('stamp').textContent = 'Updated ' + new Date(q.pushedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }); }).catch(() => {}); // "Not pushed" stays when there is no time
 makeDemo(); resize(); show('menu'); drawMenu(); requestAnimationFrame(frame);
 window.__game3d = { get S() { return S; }, get screen() { return screen; }, view, set, load(m, i) { mode = m; load(i); }, tick, draw, frames };
 })();

@@ -41,7 +41,7 @@
 	.rooms i.pick { background: #8a7a3a; color: var(--ink); }
 	.card.sel .rooms i.pick { background: var(--sun); }
 	.line { font-size: clamp(13px, 2.1vh, 18px); font-weight: 600; text-align: center; min-height: 1.4em; }
-	.keys { color: var(--soft); font-size: clamp(11px, 1.7vh, 14px); line-height: 1.65; text-align: center; max-width: 900px; }
+	.keys { color: var(--soft); font-size: clamp(13px, 2vh, 16px); line-height: 1.6; text-align: center; max-width: 1100px; }
 	.keys b { color: #fff; }
 	.list { width: min(560px, 92vw); display: flex; flex-direction: column; gap: min(6px, .8vh); }
 	.row { display: flex; justify-content: space-between; gap: 20px; font: 600 clamp(13px, 2.2vh, 20px) system-ui, sans-serif; background: #283248e8; border: 2px solid transparent; border-radius: 12px; padding: .42em .9em; cursor: pointer; }
@@ -49,7 +49,16 @@
 	.row span { color: var(--sun); }
 	.stats { font: 600 clamp(16px, 2.8vh, 24px)/1.7 system-ui, sans-serif; text-align: center; }
 	.stats em { font-style: normal; color: var(--soft); font-size: .8em; }
-	.corner { position: fixed; right: 12px; bottom: 12px; font: 600 14px system-ui, sans-serif; padding: 7px 12px; border-radius: 9px; border: 0; background: #ffffff26; color: #fff; cursor: pointer; z-index: 3; }
+	.picks { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+	.choice { width: 200px; min-height: 52px; font: 700 clamp(16px, 2.4vh, 20px) system-ui, sans-serif; color: #fff; background: #283248e8; border: 3px solid var(--line); border-radius: 14px; cursor: pointer; }
+	.choice.main { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+	.choice.sel { box-shadow: 0 0 0 3px #10141f, 0 0 0 7px #fff; }
+	.choice:active, .corner:active, .row:active { transform: scale(.97); }
+	#stamp { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom)); font: 11px system-ui, sans-serif; color: #ffffffb0; text-shadow: 0 1px 2px #000c; pointer-events: none; z-index: 8; }
+	#loading { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 18px; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 7; }
+	#loading button { display: none; }
+	#loading.failed button { display: block; }
+	.corner { position: fixed; right: 12px; bottom: 26px; font: 600 14px system-ui, sans-serif; padding: 7px 12px; border-radius: 9px; border: 0; background: #ffffff26; color: #fff; cursor: pointer; z-index: 3; }
 	.corner:focus-visible { outline: 2px solid var(--sun); }
 	#gear { right: auto; left: 12px; }
 	.step { display: inline-flex; align-items: center; gap: .5em; }
@@ -73,7 +82,7 @@
 	#tpause::before { content: ''; position: absolute; left: 21px; top: 12px; width: 14px; height: 16px; border: solid #fff; border-width: 0 5px; }
 	body.touch #top { padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
 	body.touch .panel { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-	body.touch .corner { bottom: calc(10px + env(safe-area-inset-bottom)); padding: 11px 14px; }
+	body.touch .corner { bottom: calc(24px + env(safe-area-inset-bottom)); padding: 11px 14px; }
 	body.touch .cards { gap: 14px; }
 	body.touch .card { width: min(360px, 45vw); padding: 12px 10px; }
 	body.touch .rooms { gap: 4px; }
@@ -82,14 +91,23 @@
 	body.touch .row { min-height: 44px; align-items: center; font-size: 15px; gap: 8px; }
 	body.touch .row.sel { border-color: transparent; background: #283248e8; }
 	body.touch .step i { width: 38px; line-height: 34px; }
-	body.touch #pause .keys { display: none; }
-	body.touch #menu { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+	body.touch #pause .keys, body.touch #rkeys { display: none; }
+	body.touch #menu { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+	body.touch .choice.sel { box-shadow: none; }
 	@media (orientation: portrait) { body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch .card { width: 92vw; } body.touch .card svg { height: 72px; } body.touch .list { grid-template-columns: 1fr; } }
 	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 260px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg { height: 50px; margin-bottom: 2px; } body.touch .card b { font-size: 20px; } body.touch .card small { margin-bottom: 8px; } }
 	#sorry { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 9; }
 </style>
 </head>
 <body>
+<div id="loading"><span>Loading…</span><button class="choice main" onclick="location.reload()">Try again</button></div>
+<div id="stamp">Not pushed</div>
+<script>
+	addEventListener('error', () => { // a file that didn't arrive, or anything that breaks before the first picture
+		const q = document.getElementById('loading'); if (!q) return;
+		q.className = 'failed'; q.firstChild.textContent = "The game didn't load. Check your internet, then try again.";
+	}, true);
+</script>
 <canvas id="c"></canvas>
 <div class="hud" id="h0"></div><div class="hud" id="h1"></div><div id="seam"></div>
 <div id="top"><div id="where"></div><div id="count"></div></div>
@@ -100,8 +118,8 @@
 	<div class="line" id="say"></div>
 	<div class="keys" id="keys"></div>
 </div>
-<div class="panel" id="pause"><h2 id="ptitle">Paused</h2><div class="list" id="plist"></div><div class="keys">Up and down: choose &nbsp; Left and right: change &nbsp; A or Enter: select &nbsp; B or Esc: back</div></div>
-<div class="panel" id="result"><h2 id="rtitle"></h2><div class="stats" id="rstats"></div><div class="line" id="rnext"></div></div>
+<div class="panel" id="pause"><h2 id="ptitle">Paused</h2><div class="list" id="plist"></div><div class="keys" id="pkeys"></div></div>
+<div class="panel" id="result"><h2 id="rtitle"></h2><div class="stats" id="rstats"></div><div class="picks" id="rpicks"></div><div class="keys" id="rkeys"></div></div>
 <div id="touch">
 	<div id="stick"><div id="knob"></div></div>
 	<div class="tb" id="tjump" data-k="jump">Jump</div>
