@@ -2,8 +2,8 @@
 // Units are metres. Rooms are built from 1 m blocks. y is up. A robot looks along -z when its yaw is 0.
 (function (root) {
 'use strict';
-const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5; // WHITE takes portals; light and shots go through GLASS
-const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60;
+const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5, MIRROR = 6; // WHITE takes portals; light and shots go through GLASS
+const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60, SPEED = 1.4; // SPEED is the bear's: a quarter of a robot's
 const PW = .6, PH = 1; // half width and half height of a portal
 const BODY = [.35, .8, .35], LOW = [.35, .45, .35], EYE_LOW = .3, SLOW = .5; // standing, and crouching: just under a block tall, at half speed
 const BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
@@ -70,15 +70,15 @@ function builder(size, shell) {
 const MATE = { b: 'r', r: 'b', b1: 'b2', b2: 'b1', r1: 'r2', r2: 'r1' };
 const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, grab: false, ping: false, crouch: false });
 
-function Sim(def, count) {
+function Sim(def, count, expert) { // expert: a little bear comes after the robots
 	const b = builder(def.size, def.shell); def.build(b);
 	const R = b.room, { W, H, D, grid } = R;
 	for (let x = 2; x < W - 1; x += 4) for (let y = 3; y < H; y++) for (let z = 2; z < D - 1; z += 4) if (grid[x + W * (y + H * z)] === DARK && grid[x + W * (y - 1 + H * z)] === AIR && grid[x + W * (y - 2 + H * z)] === AIR && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, k]) => grid[x + i + W * (y + H * (z + k))] !== AIR)) grid[x + W * (y + H * z)] = LAMP; // ceiling lamps, but not over a doorway
 	const S = { R, def, W, H, D, grid, portals: {}, players: [], boxes: [], gates: [], buttons: [], receivers: [], beams: [], stars: [], events: [], on: {}, time: 0, shots: 0, got: 0, winT: 0, pings: [] };
 	const ev = (t, o) => S.events.push(Object.assign({ t }, o));
 	const cell = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? DARK : grid[x + W * (y + H * z)];
-	const hard = t => t === WHITE || t === DARK || t === GLASS || t === LAMP;
-	const opaque = t => t === WHITE || t === DARK || t === LAMP || t === WATER;
+	const hard = t => t === WHITE || t === DARK || t === GLASS || t === LAMP || t === MIRROR;
+	const opaque = t => t === WHITE || t === DARK || t === LAMP || t === WATER || t === MIRROR;
 	S.cell = cell;
 
 	for (let i = 0; i < count; i++) {
@@ -95,6 +95,18 @@ function Sim(def, count) {
 	S.receivers = R.receivers.map(q => ({ cell: q.cell, n: q.n, ch: q.ch, lit: false, c: add(add(q.cell, [.5, .5, .5]), mul(q.n, .5)) }));
 	S.stars = R.stars.map(p => ({ p, got: false }));
 	const shut = g => g.open < .6;
+	S.mirrors = []; // each flat stretch of mirror as one rectangle: its middle, the way it faces, and its half size along r and up
+	for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+		const j = i === 0 ? 2 : 0, k = i === 1 ? 2 : 1, size = [W, H, D], used = new Set(), n = [0, 0, 0]; n[i] = s;
+		const shows = (a, u, v) => { const c = [0, 0, 0]; c[i] = a; c[j] = u; c[k] = v; const f = cell(c[0] + n[0], c[1] + n[1], c[2] + n[2]); return cell(...c) === MIRROR && (f === AIR || f === GLASS || f === WATER) && !used.has([a, u, v].join()); };
+		for (let a = 0; a < size[i]; a++) for (let v = 0; v < size[k]; v++) for (let u = 0; u < size[j]; u++) {
+			if (!shows(a, u, v)) continue; let u1 = u, v1 = v; while (shows(a, u1 + 1, v)) u1++;
+			for (let ok = true; ok;) { for (let q = u; q <= u1; q++) if (!shows(a, q, v1 + 1)) ok = false; if (ok) v1++; }
+			for (let q = u; q <= u1; q++) for (let w = v; w <= v1; w++) used.add([a, q, w].join());
+			const c = [0, 0, 0], up = [0, 0, 0]; c[i] = a + (s > 0 ? 1 : 0); c[j] = (u + u1 + 1) / 2; c[k] = (v + v1 + 1) / 2; up[k] = 1;
+			S.mirrors.push({ c, n, up, r: cross(up, n), hw: (u1 - u + 1) / 2, hh: (v1 - v + 1) / 2 });
+		}
+	}
 
 	/* ---------- portals ---------- */
 	const linked = k => S.portals[k] && S.portals[MATE[k]] ? S.portals[MATE[k]] : null;
@@ -174,12 +186,24 @@ function Sim(def, count) {
 		return best || over;
 	}
 	S.settle = settle;
-	S.aim = p => { const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); return { o: e.p, d, hit: cast(e.p, d, 120, opaque) }; };
-	S.fits = (p, k, a) => { a = a || S.aim(p); return a.hit.hit && cell(...a.hit.cell) === WHITE ? settle(a.hit.p, a.hit.n, qrot(qaxis(0, 1, 0, p.yaw), [0, 0, -1]), k) : null; };
+	// A shot's way: straight on, turning at each mirror, until something stops it. After the first mirror it strikes any robot in its way.
+	S.trace = (from, dir) => {
+		const path = []; let o = from, d = dir, hit, struck = null;
+		for (let i = 0; i < 9; i++) {
+			hit = cast(o, d, 120, opaque);
+			if (i) for (const q of S.players) { const t = rayBox(o, d, sub(q.p, q.h), add(q.p, q.h), hit.t); if (t < hit.t) { struck = q; hit = { hit: false, t, p: add(o, mul(d, t)), n: hit.n, cell: hit.cell }; } }
+			path.push(hit.p); if (struck || !hit.hit || cell(...hit.cell) !== MIRROR) break;
+			d = d.map((v, k) => hit.n[k] ? -v : v); o = add(hit.p, mul(hit.n, 1e-4));
+		}
+		return { o: from, d: dir, hit, path, out: d, struck };
+	};
+	S.aim = p => { const e = S.eyeState(p); return S.trace(e.p, qrot(e.q, [0, 0, -1])); };
+	S.fits = (p, k, a) => { a = a || S.aim(p); return a.hit.hit && cell(...a.hit.cell) === WHITE ? settle(a.hit.p, a.hit.n, a.path.length > 1 ? a.out : qrot(qaxis(0, 1, 0, p.yaw), [0, 0, -1]), k) : null; };
 	function shoot(p, n) {
 		const k = p.keys[n], a = S.aim(p), s = S.fits(p, k, a), hand = add(a.o, qrot(S.eyeState(p).q, [n ? .22 : -.22, -.2, -.5]));
 		p.last = k; p.flash = 1;
-		ev('shot', { from: hand, to: s ? s.c : a.hit.p, k, ok: !!s, i: p.i, hi: !n });
+		ev('shot', { from: hand, path: [...a.path.slice(0, -1), s ? s.c : a.hit.p], k, ok: !!s, i: p.i, hi: !n });
+		if (a.struck) { home(a.struck, 'zap'); return false; }
 		if (!s) return false;
 		if (s.over) S.portals[s.over] = null;
 		S.portals[k] = { k, c: s.c, n: s.n, up: s.up, r: s.r, age: 0 }; S.shots++;
@@ -302,8 +326,8 @@ function Sim(def, count) {
 		else { b.v = mul(b.v, .3); ev('drop', { p: b.p }); }
 	}
 	S.drop = drop;
-	function home(p) {
-		ev('splash', { p: p.p.slice(), i: p.i });
+	function home(p, how) { // water or a shot off a mirror got this robot: it pops back to its start, and the room stays as it is
+		ev(how || 'splash', { p: p.p.slice(), i: p.i });
 		if (p.hold) drop(p);
 		p.p = add(p.home.p, [0, BODY[1], 0]); p.v = [0, 0, 0]; p.yaw = p.home.yaw; p.pitch = 0; p.tilt = [0, 0, 0, 1]; p.eye = [0, EYE, 0]; p.h = BODY; p.low = false; p.flash = 1; p.air = 0;
 	}
@@ -419,6 +443,10 @@ function Sim(def, count) {
 			const d = sub(A.c, b.p), u = dot(d, A.r), w = dot(d, A.up);
 			if (Math.abs(u) < PW + .1 && Math.abs(w) < PH + .1) { b.v[0] = d[0] * 6; b.v[2] = d[2] * 6; }
 		}
+		if (b.v[1] < -6) for (const k in S.portals) { // falling fast at a floor portal: the same gentle pull to the middle as a robot gets
+			const A = S.portals[k]; if (!linked(k) || A.n[1] < .5) continue;
+			const d = sub(A.c, b.p); if (d[1] < 0 && d[1] > -14 && Math.abs(d[0]) < 1.3 && Math.abs(d[2]) < 1.3) { const f = Math.min(1, dt * 7); b.v[0] += (d[0] * 4 - b.v[0]) * f; b.v[2] += (d[2] * 4 - b.v[2]) * f; }
+		}
 		move(b, dt, .28);
 		for (const q of R.pads) if (b.ground && Math.abs(b.p[0] - q.p[0]) < .8 && Math.abs(b.p[2] - q.p[2]) < .8 && Math.abs(b.p[1] - b.h[1] - q.p[1]) < .1) { b.v[1] = q.v; b.ground = false; q.t = 1; ev('pad', { p: q.p }); }
 		if (inWater(b) || b.p[1] < -2) { ev('splash', { p: b.p.slice(), i: -1 }); b.pop = .6; }
@@ -447,9 +475,63 @@ function Sim(def, count) {
 		for (const r of S.receivers) { if (r.now !== r.lit) ev(r.now ? 'lit' : 'unlit', { p: r.c }); r.lit = r.now; }
 	}
 
+	/* ---------- the bear ---------- */
+	// It walks, climbs any wall and swims, always slowly, and takes the portals when that is shorter. Only a shut gate stops it. It is too light for buttons and never blocks a beam.
+	const BEAR = [.3, .34, .3], NEXT = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]], num = (x, y, z) => x + W * (y + H * z), spot = i => [i % W, Math.floor(i / W) % H, Math.floor(i / W / H)];
+	const roomFor = (x, y, z) => cell(x, y, z) === AIR && !S.gates.some(g => shut(g) && [x, y, z].every((v, i) => g.a[i] < v + .9 && g.b[i] > v + .1));
+	const floorAt = (x, y, z) => hard(cell(x, y - 1, z)) || cell(x, y - 1, z) === WATER, clings = (x, y, z) => NEXT.some((d, i) => i < 4 && hard(cell(x + d[0], y, z + d[2])));
+	const under = p => { const c = [Math.floor(p.p[0]), Math.floor(p.p[1] - p.h[1] + .1), Math.floor(p.p[2])]; while (c[1] > 1 && cell(...c) === AIR && !floorAt(...c)) c[1]--; return c; };
+	const doorway = P => add(add(P.c, mul(P.n, .5)), P.n[1] ? [0, 0, 0] : [0, -.5, 0]).map(Math.floor);
+	function paths(from) { // the shortest way from one cell to every other: 2 for a step on a floor, 3 on a wall, 1 falling
+		const cost = new Int32Array(W * H * D).fill(1e9), back = new Int32Array(W * H * D).fill(-1), todo = [[num(...from)]], ways = []; cost[todo[0][0]] = 0;
+		for (const k in S.portals) if (linked(k) && S.portals[k].n[1] > -.5) ways.push([num(...doorway(S.portals[k])), num(...doorway(linked(k)))]);
+		const go = (a, b, c) => { if (c < cost[b]) { cost[b] = c; back[b] = a; (todo[c] = todo[c] || []).push(b); } };
+		for (let c = 0; c < todo.length; c++) for (const i of todo[c] || []) {
+			if (cost[i] !== c) continue; const [x, y, z] = spot(i), firm = floorAt(x, y, z), wall = !firm && clings(x, y, z);
+			for (const d of NEXT) {
+				const q = [x + d[0], y + d[1], z + d[2]]; if (d[1] < 0 ? firm : !firm && !wall) continue;
+				if (roomFor(...q)) { const f = floorAt(...q); if (d[1] < 0 || f || clings(...q)) go(i, num(...q), c + (d[1] < 0 && !wall ? 1 : f ? 2 : 3)); else if (!d[1]) go(i, num(...q), c + 2); } // off an edge it just drops
+				else if (!d[1] && roomFor(x, y + 1, z) && roomFor(q[0], y + 1, q[2])) go(i, num(q[0], y + 1, q[2]), c + 4); // up a step, or over the top of a wall
+			}
+			for (const [a, b] of ways) if (a === i) go(i, b, c + 3);
+		}
+		return { cost, back };
+	}
+	S.setExpert = on => {
+		S.bear = null; if (!on) return; const beds = cost => { const l = []; for (let i = 0; i < cost.length; i++) { const c = spot(i); if (cost[i] < 1e8 && hard(cell(c[0], c[1] - 1, c[2])) && roomFor(c[0], c[1] + 1, c[2])) l.push(i); } return l; };
+		const [cost, floor] = S.players.map(p => { const { cost } = paths(under(p)); return [cost, beds(cost)]; }).sort((p, q) => q[1].length - p[1].length)[0]; let best = null, far = -1; // it starts asleep, with the robot that has more room, as far from both as it can walk
+		for (const i of floor) { const c = spot(i), d = Math.min(...S.players.map(p => len(sub(add(c, [.5, .5, .5]), p.p)))) * 3 + cost[i] / 2; if (d > far) { far = d; best = c; } }
+		S.bear = { p: add(best, [.5, BEAR[1], .5]), h: BEAR, yaw: 0, climb: 0, swim: 0, walk: 0, wake: 3, path: [], v: 0 };
+	};
+	const stand = c => add(c, [.5, cell(c[0], c[1] - 1, c[2]) === WATER ? BEAR[1] - .42 : BEAR[1], .5]);
+	function stepBear(dt) {
+		const b = S.bear; if (b.wake > 0) { b.wake -= dt; if (b.wake <= 0) ev('growl', { p: b.p }); return; }
+		let left = SPEED * dt; const here = [b.p[0], b.p[1] + .15, b.p[2]].map(Math.floor); // a swimming bear lies low, but it is still in the block above the water
+		if (!b.path.length) { // work out the way again at every step
+			const { cost, back } = paths(hard(cell(...here)) ? [here[0], here[1] + 1, here[2]] : here), goals = S.players.map(under); let to = -1, best = 1e9;
+			for (const g of goals) { const i = num(...g); if (cost[i] < best) { best = cost[i]; to = i; } }
+			if (to < 0) { best = 1e9; for (let i = 0; i < cost.length; i++) if (cost[i] < 1e8 && floorAt(...spot(i))) for (const g of goals) { const d = len(sub(spot(i), g)) + cost[i] * 1e-4; if (d < best) { best = d; to = i; } } } // shut out: as near as it can get
+			const way = []; for (let i = to; i >= 0 && back[i] >= 0; i = back[i]) way.unshift(i);
+			b.path = way.slice(0, 1).map(i => { const c = spot(i), a = num(...here), k = Object.keys(S.portals).find(k => linked(k) && num(...doorway(S.portals[k])) === a && num(...doorway(linked(k))) === i); return { to: stand(c), k: k && len(sub(c, here)) > 1.5 ? k : null }; });
+			b.end = !way.length;
+		}
+		let to = b.path.length ? b.path[0].to : null; const k = b.path.length ? b.path[0].k : null;
+		if (k) { if (!linked(k)) { b.path = []; return; } const P = S.portals[k]; to = add(P.c, P.n[1] ? [0, .1, 0] : [0, BEAR[1] - PH, 0]); }
+		if (!to) { const near = S.players.slice().sort((p, q) => len(sub(p.p, b.p)) - len(sub(q.p, b.p)))[0], d = sub(near.p, b.p); b.v = 0; b.yaw = Math.atan2(-d[0], -d[2]); if (Math.hypot(d[0], d[2]) < 1.5 && Math.abs(d[1]) < 1.2) { b.p = add(b.p, mul(norm([d[0], 0, d[2]]), Math.min(left, Math.hypot(d[0], d[2])))); b.walk += left; } return; }
+		let d = sub(to, b.p); if (!k && Math.hypot(d[0], d[2]) > .05 && Math.abs(d[1]) > .05) d = d[1] > 0 ? [0, d[1], 0] : [d[0], 0, d[2]]; // up first and then over, or out first and then down, never through a corner
+		const l = len(d), flat = Math.hypot(d[0], d[2]), falls = d[1] < -.1 && flat < .3 && !clings(...here); if (falls) left *= 4;
+		const up = Math.abs(d[1]) > .3 && !falls && !k ? 1 : 0; b.climb += (up - b.climb) * Math.min(1, dt * 8); b.swim += ((cell(here[0], here[1] - 1, here[2]) === WATER || cell(...here) === WATER ? 1 : 0) - b.swim) * Math.min(1, dt * 6);
+		let face = flat > .1 ? [d[0], d[2]] : null; if (up) { const w = NEXT.find((q, i) => i < 4 && hard(cell(here[0] + q[0], here[1], here[2] + q[2]))); if (w) face = [w[0], w[2]]; }
+		if (face) { let t = Math.atan2(-face[0], -face[1]) - b.yaw; t = Math.atan2(Math.sin(t), Math.cos(t)); b.yaw += t * Math.min(1, dt * 7); }
+		b.v = left / dt; b.walk += left; if (l > left) { b.p = add(b.p, mul(d, left / l)); return; }
+		b.p = to; b.path.shift(); if (k) { const B = linked(k); ev('pass', { a: k, b: MATE[k], speed: 2, p: B.c, from: S.portals[k].c, i: -1 }); b.p = stand(doorway(B)); if (!b.p.map(Math.floor).every((v, i) => v === doorway(B)[i])) b.p = add(doorway(B), [.5, BEAR[1], .5]); }
+	}
+	const caughtBy = (b, p) => [0, 1, 2].every(i => Math.abs(b.p[i] - p.p[i]) < b.h[i] + p.h[i] - .04);
+
 	/* ---------- one tick ---------- */
 	const bodyIn = (b, a, c, pad) => [0, 1, 2].every(i => b.p[i] + b.h[i] > a[i] - pad && b.p[i] - b.h[i] < c[i] + pad);
 	S.step = dt => {
+		if (S.caught) return; // the bear got somebody: everything stops until the room starts over
 		S.time += dt; const live = [...S.players, ...S.boxes.filter(b => b.pop <= 0)];
 		for (const k in S.portals) if (S.portals[k]) S.portals[k].age += dt;
 		for (const q of R.pads) q.t = Math.max(0, (q.t || 0) - dt * 3);
@@ -471,12 +553,15 @@ function Sim(def, count) {
 		}
 		for (const s of S.stars) if (!s.got) for (const p of S.players) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
 		for (const p of S.players) p.done = R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
+		if (S.bear && !S.winT) { stepBear(dt); const p = S.players.find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
 		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); }
 	};
+	light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them
+	if (expert) S.setExpert(true);
 	S.turnLook = (p, dx, dy) => { p.yaw -= dx; p.pitch = clamp(p.pitch - dy, -1.53, 1.53); };
 	return S;
 }
 
-const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, AIR, WHITE, DARK, GLASS, WATER, LAMP, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
+const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, SPEED, AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,6 +29,9 @@ async function onAPhone(name) {
 	say(!await overlap(page, '#gear', '#keys') && !await overlap(page, '#fs', '#keys'), 'the menu buttons cover no text');
 	say(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
 	say(await sameSize(page), 'the room numbers are all one size');
+	say(await clear(page), 'the expert button covers nothing');
+	await touch.tap('#expert'); say(await page.evaluate(() => __game3d.set.expert) && /is on/.test(await page.locator('#expert').textContent()) && await clear(page), 'tapping it turns expert mode on, and it still covers nothing');
+	await shot('1-menu-expert'); await touch.tap('#expert'); say(await page.evaluate(() => !__game3d.set.expert), 'tapping it again turns it off');
 	await shot('1-menu');
 
 	await touch.tap('.card[data-i="0"] [data-r="3"]');
@@ -68,8 +71,8 @@ async function onAPhone(name) {
 	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
 	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
 	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
-	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'Play it again starts the same room');
-	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 8', 'Next room goes on');
+	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'Play it again starts the same room');
+	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 18', 'Next room goes on');
 	await win(page); await page.goBack(); say(await at(page, 'menu'), 'the back button leaves a finished room for the menu');
 	await page.goBack(); say(await page.waitForURL('**/hub', { timeout: 5000 }).then(() => true, () => false), 'one press on the menu leaves the game');
 	await t.end();
@@ -101,8 +104,15 @@ async function onALaptop(name) {
 	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await frames(page); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await frames(page); };
 	const RIGHT = 15, A = 0, START = 9;
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
-	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 8', 'A picks one');
+	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'A picks one');
 	await press(START); say(await at(page, 'pause'), 'Start pauses'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
+	await page.keyboard.press('Escape'); await at(page, 'pause'); await page.locator('.row >> text=Expert mode').click(); await page.keyboard.press('Escape'); await at(page, 'play');
+	say(await page.evaluate(() => !!__game3d.S.bear && __game3d.set.expert), 'expert mode can be turned on in the middle of a room');
+	await page.evaluate(() => { const S = __game3d.S, p = S.players[0], b = S.bear; b.wake = 0; b.path = []; b.p = [p.p[0], p.p[1] - .46, p.p[2] + .3]; });
+	say(await until(page, () => [...document.querySelectorAll('.news.on')].map(e => e.textContent).join() === 'The bear got you!,The bear got your friend!'), 'both players are told when the bear gets one of them'); await page.waitForTimeout(400); await shot('6-caught');
+	say(await until(page, () => !__game3d.S.caught && __game3d.S.bear.wake > 0) && await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'then the room starts over, with the bear asleep');
+	await page.evaluate(() => { __game3d.set.expert = false; __game3d.load(0, 8); const p = __game3d.S.players[0]; p.p = [6, 3.8, 16.5]; p.yaw = Math.PI; }); await frames(page); say(await page.evaluate(() => !__game3d.S.bear), 'no bear without expert mode');
+	await page.evaluate(() => { const p = __game3d.S.players[0]; p.in.one = true; __game3d.S.step(1 / 60); }); say(await until(page, () => /Zapped/.test(document.querySelector('.news.on')?.textContent)) && (await robot(page)).z < 5, 'a shot that comes back off a mirror sends you to the start, and the screen says so'); await shot('7-zapped');
 	if (!slow) {
 		const paced = await page.evaluate(() => { // how sharp the picture ends up when the time between pictures is what f says
 			const g = __game3d, run = (n, f) => { for (let i = 0; i < n; i++) g.pace(f(g.view.scale)); return [g.view.scale, g.view.deep]; };
@@ -153,6 +163,7 @@ async function fingers({ page, ctx }) { // real touches, one finger at a time
 	return { press, tap: press, async drag(x, y, dx, dy, holdFor) { await send('touchStart', { x, y }); for (let i = 1; i <= 8; i++) { await send('touchMove', { x: x + dx * i / 8, y: y + dy * i / 8 }); await page.waitForTimeout(16); } await page.waitForTimeout(holdFor); await send('touchEnd'); } };
 }
 
+function clear(page) { return page.evaluate(() => { const at = e => e.getBoundingClientRect(), p = at(document.getElementById('expert')); return p.left >= 0 && p.right <= innerWidth && [...document.querySelectorAll('h1, .card, #keys, #gear, #fs, #stamp')].every(e => { const r = document.createRange(); r.selectNodeContents(e); const q = e.matches('h1') ? r.getBoundingClientRect() : at(e); return !q.width || !(p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom); }); }); }
 function until(page, f) { return page.waitForFunction(f, null, { timeout: 15000 }).then(() => true, () => false); }
 function at(page, screen) { return page.waitForFunction(q => __game3d.screen === q, screen, { timeout: 15000 }).then(() => true, () => false); }
 function robot(page, i = 0) { return page.evaluate(i => { const p = __game3d.S.players[i]; return { x: p.p[0], z: p.p[2], yaw: p.yaw }; }, i); }

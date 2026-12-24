@@ -70,7 +70,7 @@ Press M, or the Music button, to turn the music on or off. A browser only starts
 
 A first-person version with the same idea, in the `3d` folder. Open `3d/index.html` in a browser to play, or add `/3d/` to the address of the 2D game. The 2D game doesn't use anything in that folder.
 
-There are 8 rooms for **1 Player** and 8 for **2 Players**, who share a split screen. Cream tiles take portals. Sky-blue and slate blocks don't. You can see and shoot through glass, and you can look through a portal before you walk in. Speed going in is speed coming out, so a long fall into a floor portal throws you out of a wall. Water sends you back to where you started. A crouching robot is just under a block tall and walks at half speed. In the two rooms about light, dashed marks on the wall show where a portal catches the light and where it has to come out. A portal shot near a mark lands exactly on it. Each room has three stars to find, and stars, portals placed and time are remembered.
+There are 18 rooms for **1 Player** and 18 for **2 Players**, who share a split screen. Cream tiles take portals. Sky-blue and slate blocks don't. You can see and shoot through glass, and you can look through a portal before you walk in. Speed going in is speed coming out, so a long fall into a floor portal throws you out of a wall. Water sends you back to where you started. A crouching robot bends its knees, is just under a block tall and walks at half speed. A box can stop a light, be thrown, or go through a portal. In the two rooms about light, dashed marks on the wall show where a portal catches the light and where it has to come out. A portal shot near a mark lands exactly on it. A mirror has a white frame. A portal shot bounces off it, so what you see in the mirror under the mark in the middle of the screen is what the shot will hit. A shot that comes back and hits a robot sends that robot to its start. Each room has three stars to find, and stars, portals placed and time are remembered.
 
 | Action | Controller | Keyboard and mouse |
 | --- | --- | --- |
@@ -89,13 +89,15 @@ With two controllers, each player uses one. With one controller, player 1 has th
 
 On a phone or tablet, touch controls come up by themselves. The left thumb moves: a stick appears where it lands. The right thumb drags to look, and has buttons for Jump, Crouch, blue, red and, in rooms with a box, Box. Tap blue or red to shoot, or hold it, drag to aim and let go. Tap a room number to start it. It works best sideways. The phone's back button steps out one level: from a room to the pause menu, from Settings or a finished room to the main menu, and from the main menu out of the game. Using a controller with the phone hides the touch controls, and touching the screen brings them back. 2 Players still needs a controller: with one, player 1 has the touch screen.
 
+**Expert mode** puts a little bear in every room, with 1 or 2 players. It sleeps for 3 seconds, then follows whoever it can reach, at a quarter of a robot's speed. It walks, climbs, swims and uses your portals, and only shut gates stop it. It doesn't press buttons or block light, and you can jump over it. If it gets anyone, the whole room starts over. When it's close and you aren't looking at it, its face shows near the middle of the screen, on the side it's coming from (below the middle means behind you). Turn it on with the button on the main menu (X on a controller, B on the keyboard), in Settings, or in the pause menu.
+
 After a win you can go on to the next room, play the same one again (to get a missed star, say) or go to the main menu.
 
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
 
 | File | What it holds |
 | --- | --- |
-| `3d/sim.js` | The rules: movement, portals, boxes, light. No drawing, so the tests can run it |
+| `3d/sim.js` | The rules: movement, portals, boxes, light, mirrors, the bear. No drawing, so the tests can run it |
 | `3d/rooms.js` | The rooms |
 | `3d/view.js` | The drawing |
 | `3d/touch.js` | The touch controls for phones and tablets |
@@ -105,7 +107,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 
 ## Test
 
-`node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, and checks that walking, jumping and portals alone can't skip the puzzles.
+`node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, with and without the bear, and checks that walking, jumping and portals alone can't skip the puzzles.
 
 `npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
 

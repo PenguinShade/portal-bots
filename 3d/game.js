@@ -6,7 +6,7 @@ let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefine
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
 const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
-const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, swap: false }, store.get('settings', {}));
+const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, swap: false, expert: false }, store.get('settings', {}));
 const save = () => store.set('settings', set);
 SND.music.on = set.music;
 
@@ -35,7 +35,7 @@ function readPad(gp, dt) {
 	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: edge(4) || edge(6), two: edge(5) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11), duck: edge(1), low: false };
 	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
 	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
-	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.hints = true;
+	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.hints = true; if (edge(2)) ui.bear = true;
 	if (gp.buttons.some((_, i) => edge(i))) { SND.wake(); if (mode === 0) TOUCH.set(false); } if (mode === 0 && (o.mx || o.mz || lm)) TOUCH.set(false);
 	prev[gp.index] = { b: gp.buttons.map((_, i) => b(i)), x: X, y: Y, full };
 	return o;
@@ -44,7 +44,7 @@ function readKeys(dt) {
 	const k = (...a) => a.some(q => keys[q]) ? 1 : 0, p = (...a) => a.some(q => pressed.includes(q)), m = locked() ? .0022 : 0;
 	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: mouse.one || p('KeyZ', 'KeyQ'), two: mouse.two || p('KeyX'), grab: p('KeyE'), ping: p('KeyV'), duck: false, low: !!k('KeyC', 'ShiftLeft', 'ShiftRight') };
 	if (p('ArrowLeft', 'KeyA')) ui.left = true; if (p('ArrowRight', 'KeyD')) ui.right = true; if (p('ArrowUp', 'KeyW')) ui.up = true; if (p('ArrowDown', 'KeyS')) ui.down = true;
-	if (p('Enter', 'Space')) ui.ok = true; if (p('Escape')) ui.back = ui.esc = true; if (p('KeyT')) ui.hints = true; if (p('KeyR')) ui.again = true; if (p('KeyM')) ui.music = true; if (p('KeyP')) ui.start = true;
+	if (p('Enter', 'Space')) ui.ok = true; if (p('Escape')) ui.back = ui.esc = true; if (p('KeyT')) ui.hints = true; if (p('KeyB')) ui.bear = true; if (p('KeyR')) ui.again = true; if (p('KeyM')) ui.music = true; if (p('KeyP')) ui.start = true;
 	if (p('BracketRight')) ui.skip = 1; if (p('BracketLeft')) ui.skip = -1;
 	mouse = { x: 0, y: 0, one: false, two: false }; pressed = [];
 	return o;
@@ -67,7 +67,10 @@ function rumble(i, strong, ms) { if (i === 0 && touching() && navigator.vibrate)
 /* ---------- heads-up display ---------- */
 const arc = (a, b) => { const p = t => [23 + 16 * Math.sin(t), 23 - 16 * Math.cos(t)].map(q => q.toFixed(1)).join(' '); return `M${p(a)} A16 16 0 0 ${b > a ? 1 : 0} ${p(b)}`; };
 const LEFT = arc(-.5, -2.64), RIGHT = arc(.5, 2.64);
-for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="home">You're home. Waiting for your friend</div>`;
+const BEAR = '<svg viewBox="0 0 40 40"><circle cx="9" cy="10" r="6.5" fill="#a0683a"/><circle cx="31" cy="10" r="6.5" fill="#a0683a"/><circle cx="9" cy="10" r="3" fill="#e8c49a"/><circle cx="31" cy="10" r="3" fill="#e8c49a"/><circle cx="20" cy="22" r="15" fill="#a0683a"/><ellipse cx="20" cy="28" rx="7.5" ry="6" fill="#e8c49a"/><circle cx="14" cy="19" r="2.4"/><circle cx="26" cy="19" r="2.4"/><ellipse cx="20" cy="25" rx="2.8" ry="2"/></svg>';
+const news = [0, 0]; // when each player's short message goes away
+function tell(i, text, s) { const e = $('h' + i).querySelector('.news'); e.textContent = text; e.classList.add('on'); news[i] = time + s; }
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="near">${BEAR}</div>`;
 function frames() { // where each robot's picture goes, in page pixels
 	const W = innerWidth, H = innerHeight;
 	if (!S || S.players.length < 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
@@ -88,7 +91,9 @@ function hud() {
 		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
 		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = S.boxes.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : 'Box'); $('tgrab').classList.toggle('near', full || S.boxes.length > 0 && !!S.near(p)); }
-		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT);
+		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
+		const b = S.bear, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
+		near.classList.toggle('on', !!warn); if (warn) near.style.transform = `translate(${(Math.sin(side) * 118).toFixed(1)}px, ${(-Math.cos(side) * 118).toFixed(1)}px) scale(${(1.5 - far * .08).toFixed(2)})`; // the bear's face on a ring round the middle: up is ahead, down is behind you
 	});
 }
 
@@ -96,6 +101,7 @@ function hud() {
 const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
 const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`]];
 function drawMenu() {
+	$('expert').innerHTML = BEAR + (set.expert ? 'Expert mode is on: a bear chases you' : 'Expert mode is off'); $('expert').classList.toggle('on', set.expert);
 	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).join('')}</div></div>`).join('');
 	const n = pads.length, r = SETS[sel][pick[sel]];
 	if (TOUCH.on) {
@@ -107,12 +113,13 @@ function drawMenu() {
 	$('keys').innerHTML = [
 		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, triggers shoot portals, B crouches, X picks up',
 		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, left and right click shoot portals, C crouches, E picks up',
-		n ? 'Left stick picks a game and a room, A starts it, Start opens settings' : 'Arrow keys pick a game and a room, Enter starts it, P opens settings',
+		n ? 'Left stick picks a game and a room, A starts it, X turns expert mode on or off, Start opens settings' : 'Arrow keys pick a game and a room, Enter starts it, B turns expert mode on or off, P opens settings',
 	].filter(Boolean).join('<br>');
 }
 $('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.i; if (e.target.dataset.r != null) { pick[sel] = +e.target.dataset.r; if (TOUCH.on) { begin(); return; } SND.play({ t: 'move' }); drawMenu(); return; } begin(); });
+$('expert').addEventListener('click', () => { $('expert').blur(); toggleExpert(); });
 let need = false;
-const show = s => { screen = s; TOUCH.clear(); $('gear').style.display = s === 'menu' ? 'block' : 'none'; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' || !document.documentElement.requestFullscreen ? 'none' : 'block'; awake(s === 'play'); arm(); SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
+const show = s => { screen = s; TOUCH.clear(); $('gear').style.display = $('expert').style.display = s === 'menu' ? 'block' : 'none'; for (const p of ['menu', 'pause', 'result']) $(p).classList.toggle('on', p === s); $('fs').style.display = s === 'play' || !document.documentElement.requestFullscreen ? 'none' : 'block'; awake(s === 'play'); arm(); SND.music.playing = s === 'play' || s === 'result'; if (s !== 'play' && locked()) { hadLock = false; document.exitPointerLock(); } layout(); };
 
 let armed = false; // The phone's back button steps out one level, as Escape does. An extra history entry catches it while a room or a panel is open.
 function arm() { if (armed || screen === 'menu') return; armed = true; history.pushState({ inside: true }, ''); }
@@ -129,10 +136,12 @@ function rows() {
 	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room)]); else out.push(['Back', '', () => goMenu()]);
 	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
+	out.push(['Expert mode', set.expert ? 'a bear chases you' : 'off', null, toggleExpert]);
 	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? 'on' : 'off', null, toggleMusic]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
 	return out;
 }
+function toggleExpert() { set.expert = !set.expert; save(); if (S && S !== demo) S.setExpert(set.expert); SND.play({ t: set.expert ? 'growl' : 'move' }); if (screen === 'menu') drawMenu(); }
 function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(); }
 function drawRows() { $('ptitle').textContent = from === 'menu' ? 'Settings' : 'Paused'; $('plist').innerHTML = rows().map((r, i) => `<div class="row${rowSel === i ? ' sel' : ''}" data-i="${i}">${r[0]}<span>${r[1]}</span></div>`).join(''); }
 function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save(); SND.play({ t: 'move' }); if (screen === 'pause') { drawRows(); layout(); } } else if (!d) { SND.play({ t: 'pick' }); r[2](); } }
@@ -147,7 +156,7 @@ let shrunk = -1e9; // On Android the back button may only leave full screen, so 
 document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (!document.fullscreenElement && TOUCH.on && screen === 'play') { shrunk = performance.now(); openPause(); } });
 
 /* ---------- rooms ---------- */
-function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1); ducked.fill(false); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
+function load(i) { room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); }
 function begin() {
 	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
 	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
@@ -178,7 +187,7 @@ $('rpicks').addEventListener('click', e => { const b = e.target.closest('.choice
 function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu(); } else load(room + 1); }
 
 /* ---------- every frame ---------- */
-let was = 0, fovs = [0, 0], shown = -1;
+let caughtT = 0, caughtYaw = 0, paws = 0, was = 0, fovs = [0, 0], shown = -1;
 function tick(dt) {
 	time += dt; const inp = readAll(dt);
 	if (ui.music) { toggleMusic(); if (screen === 'pause') drawRows(); }
@@ -186,7 +195,7 @@ function tick(dt) {
 		if (ui.left || ui.right) { sel = v.clamp(sel + (ui.right ? 1 : -1), 0, 1); SND.play({ t: 'move' }); drawMenu(); }
 		if (ui.up || ui.down) { const n = SETS[sel].length; pick[sel] = (pick[sel] + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawMenu(); }
 		if (shown !== pads.length) { shown = pads.length; need = false; drawMenu(); }
-		if (ui.hints) { set.hints = !set.hints; save(); drawMenu(); } if (ui.start) openPause(); else if (ui.ok) begin(); return;
+		if (ui.hints) { set.hints = !set.hints; save(); drawMenu(); } if (ui.bear) toggleExpert(); if (ui.start) openPause(); else if (ui.ok) begin(); return;
 	}
 	if (screen === 'pause') {
 		const n = rows().length; if (ui.up || ui.down) { rowSel = (rowSel + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawRows(); }
@@ -206,11 +215,19 @@ function tick(dt) {
 		}
 		for (const p of S.players) p.in = PB.blank();
 	}
+	if (S.caught) { // the caught robot turns round to see the bear stand up, then the room starts over
+		const p = S.caught, b = S.bear, k = Math.min(1, dt * 9), e = S.eyeState(p).p, d = v.sub(b.p, p.p), t = (caughtT ? caughtYaw : caughtYaw = Math.atan2(-d[0], -d[2])) - p.yaw;
+		p.yaw += Math.atan2(Math.sin(t), Math.cos(t)) * k; p.pitch += (-.12 - p.pitch) * k; b.climb += (.75 - b.climb) * k; b.yaw = caughtYaw + Math.PI;
+		b.p = v.add(b.p, v.mul(v.sub([e[0] - Math.sin(caughtYaw) * 1.35, e[1] - .5 + Math.abs(Math.sin(caughtT * 7)) * .1, e[2] - Math.cos(caughtYaw) * 1.35], b.p), k));
+		caughtT += dt; if (caughtT > 1.8) { load(room); return; }
+	}
 	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
 	for (const e of S.events) {
 		view.fx(e); SND.play(e);
-		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if (e.t === 'splash' && e.i >= 0) rumble(e.i, .6, 220);
+		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if ((e.t === 'splash' || e.t === 'zap') && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'caught') rumble(e.i, 1, 500);
+		if (e.t === 'zap') tell(e.i, 'Zapped! That shot bounced off a mirror', 2.6); if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
 	}
+	if (S.bear && Math.floor(S.bear.walk / .4) !== paws) { paws = Math.floor(S.bear.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.bear.p)))) / 10; if (near > 0) SND.play({ t: 'paw', near }); }
 	S.events.length = 0; SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
 	if (S.winT > .9 && screen === 'play') finish();
 }

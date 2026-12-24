@@ -91,6 +91,10 @@ function play(e) {
 	if (t === 'throw') beep(300, 620, .12, 'triangle', .1);
 	if (t === 'no') beep(200, 170, .07, 'square', .035);
 	if (t === 'splash') { beep(520, 90, .3, 'sine', .15); beep(900, 200, .22, 'triangle', .06, .05); }
+	if (t === 'zap') { beep(1400, 90, .3, 'sawtooth', .12); beep(700, 60, .35, 'square', .06, .04); }
+	if (t === 'paw') beep(95, 55, .09, 'sine', .22 * e.near);
+	if (t === 'growl') { beep(110, 70, .45, 'sawtooth', .07); beep(140, 85, .4, 'triangle', .1, .05); }
+	if (t === 'caught') { beep(160, 60, .6, 'sawtooth', .13); [392, 330, 262].forEach((f, i) => beep(f, f * .97, .2, 'triangle', .12, .25 + i * .16)); }
 	if (t === 'star') [784, 988, 1319].forEach((f, i) => beep(f, f, .14, 'triangle', .1, i * .07));
 	if (t === 'ping') [880, 1175].forEach((f, i) => beep(f, f, .1, 'sine', .1, i * .1));
 	if (t === 'win') [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, f, .28, 'triangle', .13, i * .1));
