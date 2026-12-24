@@ -8,12 +8,12 @@ const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/jso
 const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
 const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
 const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-const slowGraphics = process.platform === 'linux'; // the publish workflow has no graphics card
+const slowGraphics = process.platform === 'linux'; // the publish workflow has no graphics card, and uses the Chrome its machine comes with
 const only = process.argv[2];
 let failed = 0;
 fs.mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch({ args: ['--mute-audio', ...slowGraphics ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
+const browser = await chromium.launch({ ...process.env.CI && { channel: 'chrome' }, args: ['--mute-audio', ...slowGraphics ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
 const jobs = { phone: onAPhone, 'phone-sideways': onAPhone, laptop: onALaptop, loading: whileLoading };
 const done = await Promise.allSettled(Object.entries(jobs).filter(([name]) => !only || only === name).map(([name, job]) => job(name)));
 for (const r of done) if (r.status === 'rejected') { failed++; console.log('FAIL ', r.reason.stack); }
