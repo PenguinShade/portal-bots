@@ -1,7 +1,7 @@
 <!-- GENERATED FILE - do not edit. -->
 <!-- Source: agent-instructions/projects/portal-bots.md in main-configuration -->
 <!-- Regenerate: npm run push:instructions -->
-<!-- content-hash: 4ed55cc74d116c0af0ee7ed37946cc7789cfb4ec01dd29615a50c29c1b7e03a5 -->
+<!-- content-hash: 4b2205f446cf5ae439795ed5fb89893f4bf1b9896cd85e66462f65c5ae40b6aa -->
 
 # Agent instructions
 
@@ -25,12 +25,11 @@ keep their progress: don't rename them.
 
 ## App profile
 
-An agent's reading of his requests, 12-24-2026, not yet confirmed by him: 1B
-2C 3B 4B 5B 6B 7C 8B. He and his family play it, on a laptop with game
-controllers and on a phone held sideways; it runs on the internet with nothing
-real at stake. It leaves out `other-people-app-instructions` on purpose: he
-wants each finished change pushed straight to `main`, with no screen check
-first. When an answer changes, run the `app-profile` skill again.
+Christian's answers, 12-24-2026: 1B 2C 3B 4B 5B 6B 7C 8B. He and his family
+play it, on a laptop with game controllers and on a phone held sideways; it
+runs on the internet with nothing real at stake. He wants each finished change
+pushed straight to `main`, with no screen check first. When an answer changes,
+run the `app-profile` skill again.
 
 <!-- BEGIN partial: web-building-principles -->
 
@@ -277,6 +276,55 @@ This is a game a player tries to beat, with levels, waves or a score.
 
 <!-- END partial: game-instructions -->
 
+<!-- BEGIN partial: other-people-app-instructions -->
+
+## Other people use it
+
+People other than Christian use this app, such as customers, family or
+players.
+
+### Wording they read
+
+- **Plain words for someone who doesn't know the field**, with exact details
+  behind a button for those who want them. Simple must still be accurate:
+  "Enough paint for one bedroom", with "3.8 litres, eggshell finish" behind
+  "See details".
+- **Explain a term a person may not know** with an info button beside the
+  choice, saying what it is and what it is good for.
+- **Say why, not only what.** Not "We emailed your link", but what the email
+  holds and why: "We emailed you a link back to this form, so you can finish
+  it later."
+- **They see an error only when they must.** Recover quietly where you can,
+  such as by retrying a request, and show nothing for an error they can't
+  act on, such as one inside an analytics script. When something they did
+  failed and a retry didn't fix it, say so softly, not in a large way:
+  "Something went wrong. Try again.", not the technical reason staff see.
+  On their screens this replaces the front-end rule's toast for every
+  error.
+
+### Their side and his
+
+- **Write personas from his real users**, weighted by how common each is,
+  and walk every flow as each one before proposing a change.
+- **Let him see what they see** without it counting as their visit.
+- **When he does their steps for them, he uses their flow**, not a second
+  form.
+- **Each person signs in as themselves, by invitation only**, when the app
+  has sign-in, so its history says who did what. Public pages have no admin
+  powers.
+- **One floating "Ask a question" control**, not a question box on every
+  page. A question reaches him with their details and a link to answer it.
+- **A button that reaches them asks first.** One that emails a person or
+  changes their order asks "Are you sure?" and says what they will get, and
+  one that forces a change on them says so and points to the gentler
+  option, such as "Suggest a new time".
+- **A test checks both sides agree** at each step: when they cancel an order,
+  his list shows it cancelled.
+- **Record how far people get** and what they asked for that the app
+  couldn't do.
+
+<!-- END partial: other-people-app-instructions -->
+
 <!-- BEGIN partial: phone-app-instructions -->
 
 ## Phone screens
@@ -440,5 +488,11 @@ It has no build step. After a change, run both:
   be finished or its puzzle can be skipped. Give each new 3D room a
   play-through and a `never` check for the shortcut it must not allow.
 
-The publish workflow runs both, but only the 3D test fails the run, so a 2D
-room that stops winning still goes live: read the 2D output yourself.
+After a change to the 3D game's screens or controls, also run
+`npm run test:gallery`, after `npm install` and, on a machine without
+Playwright's Chromium, `npx playwright install chromium`. It plays the 3D
+game with touches, keys and pretend controllers at Pixel and laptop sizes,
+fails when a check fails, and saves screenshots in `gallery/`.
+
+The publish workflow runs all three, but only the 3D tests fail the run, so a
+2D room that stops winning still goes live: read the 2D output yourself.
