@@ -97,7 +97,8 @@ if (require.main !== module) return;
 
 /* ---------- 1 Player ---------- */
 const plays = [[], []];
-const solo = (i, f) => { plays[0][i] = f; const G = game(SOLO[i], 1); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.S) || ''; } catch (e) { why = e.stack; } check('1 Player ' + (i + 1) + ', ' + SOLO[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' ' + why); };
+const solo = (i, f) => { plays[0][i] = f; const G = game(SOLO[i], 1); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.S) || ''; } catch (e) { why = e.stack; } check('1 Player ' + (i + 1) + ', ' + SOLO[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' ' + why); used('1 Player ' + (i + 1), G.S); };
+const used = (room, S) => { const B = S.bomb; if (B && S.winT) check(room + ': the bomb leaves a person at least twice the time these robots need', B.on && B.left > B.all / 2, `${(B.all - B.left).toFixed(1)} of ${B.all} s`); };
 const need = (ok, what) => { if (!ok) throw 'stopped: ' + what; };
 const tryIt = f => (...a) => { try { return f(...a); } catch (e) { if (typeof e === 'string') return e; throw e; } };
 solo(0, tryIt((G, p) => { need(G.shoot(p, 0, [5.5, 5, 21]), 'far wall'); need(G.shoot(p, 1, [5.5, 5, 1]), 'near wall'); need(G.enter(p, 'r'), 'walk in'); G.walk(p, 5.5, 17.5); }));
@@ -125,9 +126,16 @@ solo(14, tryIt((G, p, S) => { need(G.shoot(p, 0, [4.5, 17.5, 1]), 'high wall'); 
 solo(15, tryIt((G, p, S) => { need(G.shoot(p, 0, [1, 8.5, 2.5]) || (G.walk(p, 8, 7), G.shoot(p, 0, [1, 8.5, 2.5])), 'over the ledge'); need(G.shoot(p, 1, [7, 4, 1]), 'near wall'); need(G.enter(p, 'r'), 'up'); G.run(.4); need(G.grab(p, S.boxes[0]), 'grab'); G.walk(p, 5.5, 2.5); G.walk(p, 6.5, 8.2, 4); G.throw(p, [6.5, 8, 16.5]); G.run(2); need(!S.receivers[0].lit, 'box in the light ' + S.boxes[0].p); G.walk(p, 7, 2.5); G.walk(p, 12.5, 2.5); }));
 solo(16, tryIt((G, p, S) => { need(G.shoot(p, 1, [9.5, 2.5, 1]), 'near wall'); need(G.shoot(p, 0, [1, 11.5, 3.5]), 'over the ledge'); need(G.enter(p, 'r'), 'up'); G.run(.5); G.walk(p, 3.5, 3.8, 2); need(G.bank(p, 0, [3.5, 1, 15.4], [1, 22]), 'floor behind the wall'); need(G.shoot(p, 1, [3.5, 1, 6.5]), 'floor below'); S.events.length = 0; G.until(() => { G.push(p, 3.5, 6.5); return S.events.some(e => e.t === 'pass'); }, 4); G.stop(p); G.until(() => { G.push(p, 5, 19); return p.ground && p.p[2] > 16.7; }, 4); need(p.p[1] > 6, 'on the ledge'); G.walk(p, 7.5, 20.5); }));
 solo(17, tryIt((G, p, S) => { G.walk(p, 1.45, 8.5); need(G.bank(p, 0, [5.5, 4.4, 16], [2, 21]), 'box room'); need(G.shoot(p, 1, [3.5, 4, 1]), 'near wall'); need(G.enter(p, 'r'), 'in'); G.run(.3); G.walk(p, 4, 17.2, 3); need(G.grab(p, S.boxes[0]), 'grab'); G.walk(p, 5.2, 18.3, 3); G.face(p, [5.2, 4, 16]); G.run(.5); need(G.enter(p, 'b'), 'back'); G.run(.3); G.walk(p, 6, 5.9); G.face(p, [6, 3.4, 7.5]); G.run(.6); G.put(p); G.run(.6); need(!S.receivers[0].lit, 'box in the light ' + S.boxes[0].p); G.walk(p, 9, 2); p.in.crouch = true; G.run(.3); G.walk(p, 12.6, 2, 5); p.in.crouch = false; G.run(.4); need(p.p[0] > 12, 'crawl'); G.walk(p, 13, 6.5); need(G.shoot(p, 0, [14.5, 11, 1]), 'high wall'); need(G.shoot(p, 1, [18.5, 3, 4.5]), 'floor'); G.walk(p, 14.5, 4.5, 3); S.events.length = 0; G.until(() => { G.push(p, 18.5, 4.5); return S.events.some(e => e.t === 'pass'); }, 4); G.stop(p); need(G.until(() => p.ground && p.p[2] > 13.5, 4), 'fly'); G.walk(p, 14.5, 18.5); }));
+solo(18, tryIt((G, p, S) => { // up to the ledge with the box, a portal at the end of the crawl, back through it, and then the button
+	G.walk(p, 1.6, 6.4); need(G.shoot(p, 1, [18, 12.8, 3]), 'over the ledge'); need(G.shoot(p, 0, [6.5, 2, 1]), 'near wall'); G.walk(p, 5.8, 6.5); need(G.grab(p, S.boxes[0]), 'grab'); G.walk(p, 6.5, 2.6); G.face(p, [6.5, 2.4, 1]); G.run(.5); need(G.enter(p, 'b'), 'up'); G.run(.5); G.walk(p, 16.5, 4); G.face(p, [15, 9.4, 4.4]); G.run(.5); G.put(p); G.run(.4); need(S.boxes[0].p[1] > 9 && !S.bomb.on, 'box on the ledge ' + S.boxes[0].p);
+	G.walk(p, 12.4, 3, 3); G.until(() => p.ground, 3); G.walk(p, 10.5, 7.6); G.walk(p, 2.5, 7.8); p.in.crouch = true; G.run(.3); for (const [x, z] of [[2.5, 10.5], [16.5, 10.5], [16.5, 12.5], [2.5, 12.5], [2.5, 15.9]]) need(G.walk(p, x, z, 8), 'crawl'); p.in.crouch = false; G.walk(p, 8, 17); need(G.shoot(p, 0, [8.5, 2, 15]), 'end of the crawl'); need(G.enter(p, 'b'), 'back to the ledge'); G.run(.4); G.walk(p, 15, 3.6, 3); need(G.shoot(p, 1, [18, 10, 3]), 'way out, low enough to walk into');
+	G.walk(p, 16.3, S.boxes[0].p[2] + .2); need(G.grab(p, S.boxes[0]), 'grab again'); G.walk(p, 16.9, 2.8); G.face(p, [15.5, 9.4, 2.4]); G.run(.6); G.put(p); G.run(.4); need(S.bomb.on, 'on the button ' + S.boxes[0].p); need(G.enter(p, 'r'), 'out'); G.walk(p, 15.5, 17.6); G.walk(p, 15.5, 21.5); }));
+solo(19, tryIt((G, p, S) => { G.walk(p, 9.5, 5); need(G.shoot(p, 0, [12.5, 2, 1]), 'near wall'); G.walk(p, 14, 4.2); need(G.grab(p, S.boxes[0]), 'lift'); G.walk(p, 9, 8.2); G.face(p, [3, 1.8, 8.2]); G.run(.4); G.walk(p, 3.5, 8.2); G.face(p, [3.5, 1.6, 4]); G.run(.4); G.walk(p, 3.5, 4.2); G.face(p, [3.5, 1.4, 2.5]); G.run(.5); G.put(p); G.run(.4); need(S.on.green, 'bomb on the button ' + S.boxes[0].p);
+	G.walk(p, 4, 8.2); G.walk(p, 14.5, 8.6); G.walk(p, 14.5, 13); need(p.p[2] > 12, 'in'); G.walk(p, 9, 14); need(G.shoot(p, 1, [8.5, 2, 12]), 'inside wall'); need(G.enter(p, 'r'), 'back out'); G.walk(p, 8, 8.2); G.walk(p, 3.5, 7.5); G.walk(p, 3.5, 4.4); need(G.grab(p, S.boxes[0]), 'take it back'); G.walk(p, 3.5, 8.2); G.face(p, [9, 1.8, 8.2]); G.run(.4); G.walk(p, 9, 8.2); G.walk(p, 12.5, 2.8); G.face(p, [12.5, 2.4, 1]); G.run(.4); need(G.enter(p, 'b'), 'in with it');
+	G.run(.3); G.walk(p, 8.5, 14.2); G.face(p, [8.5, 1.4, 15.5]); G.run(.5); G.put(p); G.run(.5); need(!S.on.orange, 'bomb in the light ' + S.boxes[0].p); G.walk(p, 6, 14); G.until(() => { if (p.ground && Math.abs(p.p[2] - 14.6) < .2) p.in.jump = true; return G.push(p, 3.5, 18) < .2; }, 4); G.walk(p, 3.5, 22.5); }));
 
 /* ---------- 2 Players ---------- */
-const coop = (i, f) => { plays[1][i] = tryIt(f); const G = game(COOP[i], 2); G.run(.3); let why = ''; try { why = tryIt(f)(G, G.P[0], G.P[1], G.S) || ''; } catch (e) { why = e.stack; } if (!G.S.caught) G.run(.2); check('2 Players ' + (i + 1) + ', ' + COOP[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' and ' + G.at(G.P[1]) + ' ' + why); };
+const coop = (i, f) => { plays[1][i] = tryIt(f); const G = game(COOP[i], 2); G.run(.3); let why = ''; try { why = tryIt(f)(G, G.P[0], G.P[1], G.S) || ''; } catch (e) { why = e.stack; } if (!G.S.caught) G.run(.2); check('2 Players ' + (i + 1) + ', ' + COOP[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' and ' + G.at(G.P[1]) + ' ' + why); used('2 Players ' + (i + 1), G.S); };
 coop(0, (G, a, b) => { need(G.shoot(a, 0, [3.5, 5, 21]), 'a far'); need(G.shoot(a, 1, [3.5, 5, 1]), 'a near'); need(G.enter(a, 'b2'), 'a in'); G.walk(a, 3.5, 18.5); need(G.shoot(b, 0, [11, 13, 15]), 'b ceiling'); need(G.shoot(b, 1, [11, 5, 1]), 'b near'); need(G.enter(b, 'r2'), 'b in'); G.run(1.2); G.walk(b, 11.5, 18.5); });
 coop(1, (G, a, b, S) => { G.walk(a, 3.5, 4.5); G.walk(b, 8.5, 8.5); need(G.walk(b, 8.5, 13), 'b through'); G.walk(b, 3.5, 14.5); G.walk(a, 8.5, 8.5); need(G.walk(a, 8.5, 13), 'a through'); need(G.shoot(a, 0, [16, 8.6, 14]), 'balcony wall'); need(G.shoot(a, 1, [1, 2.5, 12.5]), 'low wall'); need(G.enter(a, 'b2'), 'a up'); G.until(() => a.ground, 3); G.walk(a, 14.5, 14.5); G.run(1); need(S.on.purple, 'purple on'); G.walk(b, 8.5, 15); need(G.walk(b, 8.5, 20.5), 'b through 2'); G.walk(b, 3.5, 22.5); G.walk(a, 11, 14.5, 3); G.run(.5); G.walk(a, 8.5, 16); need(G.walk(a, 8.5, 21), 'a through 2'); G.walk(a, 6.5, 24.5); G.walk(b, 5, 23.5, 2); G.walk(b, 8.5, 22.5, 2); G.walk(b, 10.5, 24.5); });
 coop(2, (G, a, b, S) => { G.walk(a, 8.5, 18.5); need(G.shoot(a, 0, [15, 5, 18]), 'hidden wall'); G.walk(a, 8.5, 5); need(G.shoot(a, 1, [15, 5, 1]), 'cell wall'); need(G.enter(b, 'b2'), 'b in'); G.run(.3); G.walk(b, 12.5, 18.5); need(S.on.purple, 'purple'); G.walk(a, 6.5, 3.5); need(G.walk(a, 2.5, 3.5), 'a through'); G.walk(b, 13, 21.3, 3); G.walk(b, 17.8, 21.4, 3); G.walk(b, 18.5, 18.5); });
@@ -155,9 +163,18 @@ coop(16, (G, a, b, S) => { need(G.shoot(b, 0, [4.5, 1, 5.4]), 'floor'); need(G.s
 coop(17, (G, a, b, S) => { G.walk(b, 12.5, 7); G.walk(a, 5.5, 3.5); G.run(.6); G.walk(b, 12.5, 10.5); need(b.p[2] > 9, 'b through'); G.walk(a, 5.8, 5); G.walk(a, 4, 6, 3); G.walk(b, 14.5, 11.5); need(G.until(() => a.p[1] > 9, 4), 'boing'); G.until(() => { G.push(a, 4.5, 10.5); return a.ground; }, 3); need(a.p[1] > 8, 'on the ledge');
 	G.walk(a, 6.5, 12.5); need(G.bank(a, 0, [13.8, 4.5, 18], [2, 24]), 'off the mirror'); need(G.shoot(a, 1, [16, 4.5, 12.5]), 'side wall'); G.walk(b, 9.5, 13.6); need(G.shoot(b, 0, [4.5, 1, 14.6]), 'floor under the ledge'); G.walk(b, 13, 12.5); need(G.enter(b, 'b2'), 'b across'); G.walk(b, 10, 21); need(G.shoot(b, 1, [4, 7.5, 19]), 'hidden wall');
 	G.walk(a, 4.5, 11.5); S.events.length = 0; G.until(() => { G.push(a, 4.5, 14.6); return S.events.some(e => e.t === 'pass'); }, 4); G.stop(a); need(G.until(() => a.ground && a.p[2] > 26, 4), 'fly'); G.walk(a, 4.5, 31.5); G.walk(b, 11.5, 21.5); });
+coop(18, (G, a, b, S) => { need(G.shoot(b, 0, [10.5, 4, 1]), 'near wall'); G.walk(b, 9, 7.6); need(G.shoot(b, 1, [1, 4, 15.5]), 'far side'); need(G.enter(b, 'r1'), 'b over'); need(G.enter(a, 'r1'), 'a over'); need(!S.bomb.on, 'not lit yet'); G.walk(a, 3, 15.5); need(G.shoot(a, 0, [20, 3.5, 4.5]), 'under the beam'); need(G.shoot(a, 1, [20, 7.5, 6.5]), 'across from the target'); G.run(.5); need(S.bomb.on, 'lit');
+	G.walk(b, 10.5, 15.5); G.walk(b, 10.5, 20); need(b.p[2] > 19, 'b through the gate'); need(G.shoot(b, 0, [10.5, 9.8, 26]), 'over the ledge'); need(G.shoot(b, 1, [6, 4, 19]), 'inside wall'); G.walk(b, 7, 20.3); need(G.enter(b, 'r2'), 'b up'); G.walk(a, 10.5, 15.4); G.walk(a, 10.5, 20); G.walk(b, 13.5, 24.5); G.walk(a, 7, 20.3); need(G.enter(a, 'r2'), 'a up'); G.run(.3); G.walk(a, 7.5, 24.5); });
+coop(19, (G, a, b, S) => { G.walk(a, 4, 7.4); G.walk(b, 17, 7.4); need(G.shoot(a, 0, [16, 4, 19.6]), 'the wall Red needs'); need(G.shoot(b, 0, [5, 4, 19.6]), 'the wall Blue needs'); need(G.shoot(a, 1, [13.5, 4, 1]), 'Red\'s near wall'); need(G.shoot(b, 1, [7.5, 4, 1]), 'Blue\'s near wall'); need(G.enter(a, 'r2'), 'a over'); need(G.enter(b, 'b2'), 'b over'); G.run(.3);
+	G.walk(a, 7.5, 18.5); need(S.on.green, 'green'); G.walk(b, 13.5, 20); G.walk(b, 13.5, 24.5); need(S.on.purple, 'purple'); G.walk(a, 7.5, 23); G.walk(a, 3.5, 24.5); G.walk(b, 17.5, 24.5); });
+coop(20, (G, a, b, S) => { const x = S.boxes[0], lob = (p, at, to) => { G.walk(p, ...at); G.throw(p, to); G.run(1.8); };
+	G.walk(a, 4.5, 6.9); need(G.grab(a, x), 'lift'); G.walk(a, 4.4, 7.2); G.face(a, [2.5, 1.4, 5.5]); G.run(.5); G.walk(a, 3.7, 6.7); G.face(a, [2.5, 1.4, 5.5]); G.run(.4); G.put(a); G.run(.4); need(S.on.green, 'bomb on green ' + x.p); G.walk(b, 12.5, 7.6); G.walk(a, 6.5, 5.5); need(S.on.green2, 'both green'); G.walk(b, 12.5, 12); need(b.p[2] > 10, 'b through');
+	G.walk(a, 3.8, 6.8); need(G.grab(a, x), 'a takes it'); lob(a, [4.6, 11.6], [8.5, 7.6, 11.9]); need(x.p[0] > 9, 'over to Red ' + x.p); G.walk(b, x.p[0] - .4, x.p[2] + 1.7, 3); need(G.grab(b, x), 'b takes it ' + x.p + ' ' + G.at(b)); G.walk(b, 12, 13.6); G.face(b, [10.5, 1.4, 15.5]); G.run(.5); G.walk(b, 11.7, 14.3); G.face(b, [10.5, 1.4, 15.5]); G.run(.4); G.put(b); G.run(.4); need(S.on.purple, 'bomb on purple ' + x.p); G.walk(a, 4.5, 12.6); G.walk(b, 14.5, 15.5); need(S.on.purple2, 'both purple'); G.walk(a, 4.5, 16.5); need(a.p[2] > 15, 'a through');
+	G.walk(b, 11.9, 14.4); need(G.grab(b, x), 'b takes it back'); lob(b, [12.2, 16.8], [8.5, 7.6, 16.9]); need(x.p[0] < 8, 'over to Blue ' + x.p); G.walk(a, x.p[0] + 1.6, x.p[2] + .6, 3); need(G.grab(a, x), 'a takes it ' + x.p + ' ' + G.at(a)); G.walk(a, 4, 18.6); G.face(a, [2.5, 1.4, 20.5]); G.run(.5); G.walk(a, 3.6, 19.2); G.face(a, [2.5, 1.4, 20.5]); G.run(.4); G.put(a); G.run(.4); need(S.on.orange, 'bomb on orange ' + x.p); G.walk(b, 12.5, 17.4); G.walk(a, 6.5, 20.5); need(S.on.orange2, 'both orange'); G.walk(b, 12.5, 24.5); G.walk(a, 4.5, 24.5); });
 
 /* ---------- no way round: walking, jumping and portals alone must not reach these places ---------- */
 const never = (title, def, n, robots, x, y, z, who, tricks) => check(title, !reach(def, n, robots, tricks)(x, y, z, who));
+const also = (def, more) => Object.assign({}, def, { build(b) { def.build(b); more(b); } });
 const can = (title, def, n, robots, x, y, z, who, tricks) => check(title, reach(def, n, robots, tricks)(x, y, z, who));
 can('1 Player 2: portals alone reach the exit (the search itself works)', SOLO[1], 1, [0], 6, 7, 16);
 never('1 Player 3: needs a fling', SOLO[2], 1, [0], 5, 3, 20);
@@ -213,6 +230,19 @@ never('2 Players 17: the exits need the box', COOP[16], 2, [0, 1], 12, 2, 25);
 never('2 Players 18: Blue needs the bounce', COOP[17], 2, [0, 1], 4, 8, 10);
 never('2 Players 18: Red needs the dark', COOP[17], 2, [0, 1], 12, 3, 10);
 never('2 Players 18: the exits are out of reach', COOP[17], 2, [0, 1], 4, 3, 31);
+never('1 Player 19: the exit needs its gate', SOLO[18], 1, [0], 15, 1, 21);
+can('1 Player 19: the crawl leads to the far side', SOLO[18], 1, [0], 8, 1, 17);
+never('1 Player 19: nothing but the crawl does', also(SOLO[18], b => b.fill(2, 1, 9, 2, 1, 9, PB.DARK)), 1, [0], 8, 1, 17);
+never('1 Player 20: needs the bomb on the button', SOLO[19], 1, [0], 9, 1, 14);
+never('2 Players 19: needs the light', COOP[18], 2, [0, 1], 10, 3, 20);
+can('2 Players 19: one pair of portals takes both across', COOP[18], 2, [1], 10, 3, 15);
+const own20 = x => also(COOP[19], b => { b.fill(10, 3, 7, 10, 3, 7, PB.DARK); /* the bomb fills that hole */ for (let i = x; i < x + 10; i++) for (let y = 3; y < 10; y++) for (let z = 0; z < 27; z++) if (b.room.grid[i + 21 * (y + 11 * z)] === PB.WHITE) b.fill(i, y, z, i, y, z, PB.DARK); });
+never('2 Players 20: Blue cannot get over from their own side', own20(11), 2, [0], 7, 3, 18);
+never('2 Players 20: Red cannot get over from their own side', own20(0), 2, [1], 13, 3, 18);
+can('2 Players 20: Red gets Blue across', COOP[19], 2, [0, 1], 7, 3, 18, 0);
+never('2 Players 20: Blue needs to be let out', COOP[19], 2, [0, 1], 3, 3, 24);
+never('2 Players 20: Red needs to be let out', COOP[19], 2, [0, 1], 17, 3, 24);
+never('2 Players 21: the first gate needs two buttons', COOP[20], 2, [0, 1], 12, 1, 12);
 /* Rooms where a gate or a friend stands in the way: with that gate gone, the next step still isn't free. */
 const without = (def, ch) => Object.assign({}, def, { build(b) { def.build(b); b.room.gates = b.room.gates.filter(g => !g.ch.includes(ch)); } });
 const from = (def, ...at) => Object.assign({}, def, { build(b) { def.build(b); at.forEach((p, i) => { if (p) b.room.starts[i].p = [p[0] + .5, p[1], p[2] + .5]; }); } });
@@ -223,6 +253,10 @@ can('2 Players 13: with the bars up, the mirror is enough', without(COOP[12], 'g
 never('2 Players 18: past the dark gate, Red still needs Blue\'s mirror', from(COOP[17], null, [12, 3, 10]), 2, [0, 1], 11, 3, 21);
 can('2 Players 18: from the ledge, Blue gets Red across', from(COOP[17], [4, 8, 10], [12, 3, 10]), 2, [0, 1], 11, 3, 21, 1);
 never('2 Players 18: from the ledge, Blue still needs the fall', from(COOP[17], [4, 8, 10], [12, 3, 10]), 2, [0, 1], 4, 3, 31);
+
+never('1 Player 20: with the button held, the exit still needs the light blocked', without(SOLO[19], 'green'), 1, [0], 3, 1, 22);
+never('2 Players 21: with the first gate open, Blue still needs the second', without(COOP[20], 'green'), 2, [0, 1], 4, 1, 17);
+can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18], 'orange'), 2, [0, 1], 10, 7, 24);
 
 /* ---------- marks and crouching ---------- */
 for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def, n).R.marks) { // shot anywhere near a mark, a portal lands on it
@@ -243,6 +277,16 @@ for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def,
 	let lost = 0; for (let i = 0; i < 40; i++) { q.p = [3.5, 1.85, 13.2]; q.h = PB.BODY; q.low = false; q.in.crouch = false; q.v = [0, 0, 0]; q.air = 0; H.run(.1); let t = 0; H.run(2.5, () => { H.push(q, 3.5, 16); t += DT; q.in.crouch = Math.floor((t + i * .013) / (.08 + i * .004)) % 2 === 0; return q.p[2] < 7; }); H.stop(q); q.in.crouch = false; H.run(.4); if (q.p[2] > 7 || feet() < .95) lost++; } check('ducking up and down on a floor portal never gets a robot stuck', !lost, lost + ' stuck');
 }
 
+/* ---------- the bomb ---------- */
+{
+	const idle = (def, n, s) => { const S = PB.Sim(def, n), seen = []; for (let i = 0; i < s * 60 && !S.blown; i++) { S.events.length = 0; S.step(1 / 60); seen.push(...S.events.map(e => e.t)); } return { S, seen }; };
+	for (const [i, def] of COOP.entries()) if (i === 19) { const { S, seen } = idle(def, 2, 60); check('a bomb that starts by itself goes off when its time is up', S.blown > 0 && Math.abs(S.time - S.bomb.all) < .1 && seen.filter(t => t === 'tick').length === S.bomb.all - 1 && seen.filter(t => t === 'boom').length === 1, 'after ' + S.time.toFixed(1) + ' s'); check('it throws the robots about', S.players.every(p => len(p.v) > 5)); const at = S.players.map(p => p.p.slice()); for (let k = 0; k < 120; k++) S.step(1 / 60); check('and nobody can finish after that', S.players.every((p, k) => len(sub(p.p, at[k])) > 1) && !S.winT && !S.players.some(p => S.hard(S.cell(...p.p.map(Math.floor))))); }
+	for (const [def, n, how] of [[SOLO[18], 1, 'a button'], [SOLO[19], 1, 'being lifted'], [COOP[18], 2, 'the light'], [COOP[20], 2, 'being lifted']]) check(def.name + ': the bomb waits for ' + how, !idle(def, n, 30).S.bomb.on);
+	const G = game(SOLO[19], 1), S = G.S; G.run(.3); G.walk(G.P[0], 14, 4.2); G.grab(G.P[0], S.boxes[0]); check('lifting it starts it', S.bomb.on); G.run(3); G.P[0].p = [3.5, 1.8, 22.5]; G.run(.3); const left = S.bomb.left; G.run(3); check('getting home stops it', S.winT > 0 && S.bomb.left === left && !S.blown);
+	const C = game(SOLO[18], 1), q = C.P[0]; C.S.boxes[0].p = [15.5, 9.6, 2.5]; C.run(.4); q.p = [2.5, 1.8, 8.4]; q.in.crouch = true; C.run(.3); for (const [x, z] of [[2.5, 10.5], [16.5, 10.5], [16.5, 12.5], [2.5, 12.5], [2.5, 15.9]]) C.walk(q, x, z, 8); q.in.crouch = false; C.walk(q, 15.5, 17.8); C.walk(q, 15.5, 21.5); check('1 Player 19: after the button, the crawl takes too long', C.S.bomb.on && C.S.blown > 0 && !C.S.winT);
+	const W = game(COOP[20], 2), x = W.S.boxes[0]; W.run(.2); x.p = [8.5, 4.4, 12.5]; x.v = [0, 0, 0]; W.walk(W.P[0], 7, 12.5); W.run(.3); W.face(W.P[0], x.p); W.P[0].in.jump = true; W.run(.3); check('2 Players 21: a bomb that lands in the window can be taken out with a jump', W.grab(W.P[0], x), 'bomb at ' + x.p.map(v => v.toFixed(1)));
+}
+
 /* ---------- the bear ---------- */
 for (const [list, n, mode] of [[SOLO, 1, '1 Player '], [COOP, 2, '2 Players ']]) {
 	const slow = [], stuck = [];
@@ -259,13 +303,19 @@ for (const [list, n, mode] of [[SOLO, 1, '1 Player '], [COOP, 2, '2 Players ']])
 }
 
 // Expert mode can be won too: the same plays with the bear awake, by robots that lead it off when it gets close.
-// [how close it may come, how far they lead it off, how long they wait first]. In "Duck!" Red leads it to the far corner, jumps over it and then has the nook to itself for a moment, so that one has its own play.
-const CARE = { '2 Players 7': [1.5, 4, 10], '2 Players 9': [1.5, 4, 0], '2 Players 15': [1.5, 4, 0] };
-plays[1][12] = tryIt((G, a, b, S) => {
+// [how close it may come, how far they lead it off, how long they wait first]. Two rooms have their own play: a robot leads the bear into a corner, jumps over it and has a while to itself.
+const CARE = { '2 Players 7': [1.5, 4, 10], '2 Players 9': [1.5, 4, 0], '2 Players 15': [1.5, 4, 0], '1 Player 19': [1.5, 4, 28], '2 Players 19': [1.5, 4, 5], '2 Players 20': [1.5, 4, 0], '2 Players 21': [1.5, 6, 0] };
+const LED = {};
+LED['1 Player 20'] = tryIt((G, p, S) => { const close = d => G.until(() => len(sub(p.p, S.bear.p)) < d, 30);
+	need(G.shoot(p, 0, [12.5, 2, 1]), 'near wall'); G.walk(p, 16.8, 1.6); close(1.7); G.walk(p, 13.7, 1.7, 3, true); G.until(() => p.ground, 1); need(G.grab(p, S.boxes[0]), 'lift'); G.walk(p, 9, 7.4); G.face(p, [3, 1.8, 7.8]); G.run(.3); G.walk(p, 3.5, 7.8); G.face(p, [3.5, 1.6, 4]); G.run(.4); G.walk(p, 3.5, 4.2); G.face(p, [3.5, 1.4, 2.5]); G.run(.4); G.put(p); G.run(.3); need(S.on.green, 'on the button');
+	G.walk(p, 2, 8.4); close(2.2); G.walk(p, 4, 9.4, 1); G.walk(p, 7, 8.6, 1.5, true); G.walk(p, 14.5, 8.6); G.walk(p, 14.5, 13); need(p.p[2] > 12, 'in'); need(G.shoot(p, 1, [4, 2, 12]) || (G.walk(p, 12, 14.5), G.shoot(p, 1, [4, 2, 12])), 'inside wall'); G.walk(p, 16.5, 18.8); close(2.4);
+	G.walk(p, 13, 19.2, 1.2, true); G.walk(p, 4, 14); need(G.enter(p, 'r'), 'back out'); G.walk(p, 8, 8.2); G.walk(p, 3.5, 7.5); G.walk(p, 3.5, 4.4); need(G.grab(p, S.boxes[0]), 'take it back'); G.walk(p, 3.5, 8.2); G.face(p, [9, 1.8, 8.2]); G.run(.3); G.walk(p, 9, 8.2); G.walk(p, 12.5, 2.8); G.face(p, [12.5, 2.4, 1]); G.run(.4); need(G.enter(p, 'b'), 'in with it');
+	G.walk(p, 5.5, 14.2); G.face(p, [5.5, 1.4, 15.5]); G.run(.5); G.put(p); G.run(.4); need(!S.on.orange, 'in the light ' + S.boxes[0].p); G.walk(p, 3.5, 14.2); G.until(() => { if (p.ground && Math.abs(p.p[2] - 14.6) < .2) p.in.jump = true; return G.push(p, 3.5, 18) < .2; }, 4); G.walk(p, 3.5, 22.5); });
+LED['2 Players 13'] = tryIt((G, a, b, S) => {
 	G.walk(a, 3.5, 7.6); G.walk(b, 12.4, 3.5); G.until(() => len(sub(b.p, S.bear.p)) < 1.5, 25); G.walk(b, 8.4, 5, 3, true); G.walk(b, 6.5, 6.2); /* right over the bear */ G.walk(b, 6.5, 7.5); b.in.crouch = true; G.run(.35);
 	need(G.bank(a, 0, [8, 3.5, 3], [2, 12]), 'over Red'); need(G.shoot(a, 1, [4, 2, 4]), 'own wall'); need(G.enter(a, 'b2'), 'a out'); b.in.crouch = false; G.walk(a, 8, 4.4); G.walk(b, 6.5, 5.6, 1); G.run(4, () => { const u = G.push(a, 11.5, 4), w = G.push(b, 11.5, 6); return u + w < .3; }); });
 for (const [m, list] of [SOLO, COOP].entries()) {
-	const lost = []; list.forEach((def, i) => { const own = m && i === 12, [near, wait, first] = CARE[(m ? '2 Players ' : '1 Player ') + (i + 1)] || [2, 8, 0], G = game(def, m + 1, true, own ? [0, 0] : [near, wait]); let why = ''; try { G.run(.3 + first); why = plays[m][i](G, ...G.P, G.S) || ''; if (!G.S.caught) G.run(.2); } catch (e) { why = e.stack || e; } if (!G.S.winT) lost.push(i + 1 + ' (' + why + ')'); });
+	const lost = []; list.forEach((def, i) => { const room = (m ? '2 Players ' : '1 Player ') + (i + 1), own = LED[room], [near, wait, first] = CARE[room] || [2, 8, 0], G = game(def, m + 1, true, own ? [0, 0] : [near, wait]); let why = ''; try { G.run(.3 + first); why = (own || plays[m][i])(G, ...G.P, G.S) || ''; if (!G.S.caught) G.run(.2); } catch (e) { why = e.stack || e; } if (!G.S.winT) lost.push(i + 1 + ' (' + why + ')'); });
 	check((m ? '2 Players' : '1 Player') + ' rooms: every one can be finished with the bear about', !lost.length, lost.join(', '));
 }
 

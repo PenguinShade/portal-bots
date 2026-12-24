@@ -68,9 +68,10 @@ function rumble(i, strong, ms) { if (i === 0 && touching() && navigator.vibrate)
 const arc = (a, b) => { const p = t => [23 + 16 * Math.sin(t), 23 - 16 * Math.cos(t)].map(q => q.toFixed(1)).join(' '); return `M${p(a)} A16 16 0 0 ${b > a ? 1 : 0} ${p(b)}`; };
 const LEFT = arc(-.5, -2.64), RIGHT = arc(.5, 2.64);
 const BEAR = '<svg viewBox="0 0 40 40"><circle cx="9" cy="10" r="6.5" fill="#a0683a"/><circle cx="31" cy="10" r="6.5" fill="#a0683a"/><circle cx="9" cy="10" r="3" fill="#e8c49a"/><circle cx="31" cy="10" r="3" fill="#e8c49a"/><circle cx="20" cy="22" r="15" fill="#a0683a"/><ellipse cx="20" cy="28" rx="7.5" ry="6" fill="#e8c49a"/><circle cx="14" cy="19" r="2.4"/><circle cx="26" cy="19" r="2.4"/><ellipse cx="20" cy="25" rx="2.8" ry="2"/></svg>';
+const BOMB = '<svg viewBox="0 0 40 40"><path d="M24 11q3-7 9-5" fill="none" stroke="#c9a36a" stroke-width="3" stroke-linecap="round"/><circle cx="34" cy="6" r="4" fill="#ffd43b"/><rect x="18" y="8" width="10" height="7" rx="2" fill="#8d97ad" transform="rotate(20 23 11)"/><circle cx="18" cy="25" r="13" fill="#3a4152" stroke="#aab3c5" stroke-width="2"/></svg>'; $('fuse').innerHTML = BOMB + '<span></span>';
 const news = [0, 0]; // when each player's short message goes away
 function tell(i, text, s) { const e = $('h' + i).querySelector('.news'); e.textContent = text; e.classList.add('on'); news[i] = time + s; }
-for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="near">${BEAR}</div>`;
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="near">${BEAR}</div>`;
 function frames() { // where each robot's picture goes, in page pixels
 	const W = innerWidth, H = innerHeight;
 	if (!S || S.players.length < 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
@@ -80,17 +81,20 @@ function frames() { // where each robot's picture goes, in page pixels
 function layout() {
 	const f = frames(), two = f.length > 1, on = screen !== 'menu'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
 	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
-	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); document.body.classList.toggle('touch', TOUCH.on); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
 }
 function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(innerWidth, innerHeight, dpr * view.scale); layout(); }
 addEventListener('resize', () => { resize(); draw(0); });
 const write = (e, t) => { if (e.textContent !== t) e.textContent = t; }; // setting the same words again would make the browser lay the page out again on every picture
 function hud() {
 	const def = SETS[mode][room]; write($('where'), `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : '')); write($('count'), `★ ${S.got} / ${S.stars.length}`); write($('hint'), def.hint);
+	const B = S.bomb, ticking = !!B && B.on && !S.winT && !S.blown, left = B ? Math.ceil(B.left) : 0; $('fuse').classList.toggle('on', ticking); $('fuse').classList.toggle('hurry', ticking && left <= 10); if (ticking) write($('fuse').lastChild, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+	const light = S.boxes.filter(b => !b.fixed); // what a robot can pick up here
 	S.players.forEach((p, i) => {
 		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
-		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = S.boxes.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : 'Box'); $('tgrab').classList.toggle('near', full || S.boxes.length > 0 && !!S.near(p)); }
+		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb) ? 'Box' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
+		const t = S.blown, reach = t ? view.reaches(v.len(v.sub(p.p, B.box.p))) : 0; h.querySelector('.flash').style.opacity = t ? Math.max(.5 - t * 6, Math.min(.92, Math.max(0, t - reach + .06) * 9) * Math.max(0, 1 - Math.max(0, t - reach - .12) * 1.15)) : 0; // a blink when it goes off, and then the fire, when it gets here
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
 		const b = S.bear, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
 		near.classList.toggle('on', !!warn); if (warn) near.style.transform = `translate(${(Math.sin(side) * 118).toFixed(1)}px, ${(-Math.cos(side) * 118).toFixed(1)}px) scale(${(1.5 - far * .08).toFixed(2)})`; // the bear's face on a ring round the middle: up is ahead, down is behind you
@@ -221,10 +225,15 @@ function tick(dt) {
 		b.p = v.add(b.p, v.mul(v.sub([e[0] - Math.sin(caughtYaw) * 1.35, e[1] - .5 + Math.abs(Math.sin(caughtT * 7)) * .1, e[2] - Math.cos(caughtYaw) * 1.35], b.p), k));
 		caughtT += dt; if (caughtT > 1.8) { load(room); return; }
 	}
+	if (S.blown) { // everybody turns to see it while the blast throws them back, then the room starts over
+		if (S.blown > 2.6) { load(room); return; }
+		if (S.blown < .5) for (const p of S.players) { const d = v.sub(S.bomb.box.p, p.p), t = Math.atan2(-d[0], -d[2]) - p.yaw, k = Math.min(1, dt * 12); p.yaw += Math.atan2(Math.sin(t), Math.cos(t)) * k; p.pitch += (.08 - p.pitch) * k; }
+	}
 	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
 	for (const e of S.events) {
 		view.fx(e); SND.play(e);
 		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if ((e.t === 'splash' || e.t === 'zap') && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'caught') rumble(e.i, 1, 500);
+		if (e.t === 'boom') S.players.forEach((p, i) => { rumble(i, 1, 1200); tell(i, 'Boom! Too late', 3); }); if (e.t === 'fuse') S.players.forEach((p, i) => tell(i, 'Get home before the bomb goes off!', 3)); if (e.t === 'tick' && e.left <= 5) S.players.forEach((p, i) => rumble(i, .25, 70));
 		if (e.t === 'zap') tell(e.i, 'Zapped! That shot bounced off a mirror', 2.6); if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
 	}
 	if (S.bear && Math.floor(S.bear.walk / .4) !== paws) { paws = Math.floor(S.bear.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.bear.p)))) / 10; if (near > 0) SND.play({ t: 'paw', near }); }
@@ -234,7 +243,7 @@ function tick(dt) {
 function draw(dt) {
 	view.sync(dt, time); const H = innerHeight;
 	if (screen === 'menu' || S === demo) { const a = time * .1, pos = [9.5 + Math.sin(a) * 6.2, 8.2 + Math.sin(a * .7) * .8, 11 + Math.cos(a) * 6.5], to = v.sub([9.5, 5, 7.5], pos); view.draw([{ x: 0, y: 0, w: innerWidth, h: H, fov: 64, who: null, pos, quat: v.qlook(Math.atan2(-to[0], -to[2]), Math.atan2(to[1], Math.hypot(to[0], to[2]))) }], H); return; }
-	const f = frames(); S.players.forEach((p, i) => { const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
+	const f = frames(), shake = S.blown ? .055 * Math.exp(-S.blown * 1.5) : 0; S.players.forEach((p, i) => { const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: shake ? v.qmul(e.q, v.qmul(v.qaxis(0, 0, 1, shake * Math.sin(time * 61 + i)), v.qaxis(1, .6, 0, shake * Math.sin(time * 47)))) : e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
 	view.draw(f, H); hud();
 }
 const steady = { gaps: [], good: 0, beat: 0, helps: false, trial: null }; // beat: the time between pictures on a screen slower than 60 a second, such as a wireless HDMI box at 30

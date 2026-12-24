@@ -54,6 +54,7 @@ function builder(size, shell) {
 		start(x, y, z, yaw) { r.starts.push({ p: at(x, y, z), yaw: yaw * Math.PI / 180 }); return b; },
 		exit(x, y, z, who) { r.exits.push({ p: at(x, y, z), who: who == null ? null : who }); return b; },
 		box(x, y, z) { r.boxes.push(at(x, y, z)); return b; },
+		bomb(x, y, z, s, by) { r.bomb = { i: r.boxes.length, s, by: by || 'start' }; return b.box(x, y, z); }, // goes off s seconds after it starts. It starts by itself, or by: 'grab' when it is first picked up, or a channel when that comes on
 		button(x, y, z, ch) { r.buttons.push({ p: at(x, y, z), ch }); return b; },
 		gate(x0, y0, z0, x1, y1, z1, ch, axis, inv) { r.gates.push({ a: [x0, y0, z0], b: [x1 + 1, y1 + 1, z1 + 1], ch: [].concat(ch), axis, inv: !!inv }); return b; },
 		pad(x, y, z, v) { r.pads.push({ p: at(x, y, z), v }); return b; },
@@ -86,6 +87,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0 });
 	}
 	S.boxes = R.boxes.map((p, i) => ({ i, p: add(p, [0, BOX[1], 0]), v: [0, 0, 0], h: BOX, home: add(p, [0, BOX[1], 0]), held: null, yaw: 0, ground: false, pop: 0 }));
+	S.bomb = R.bomb ? { box: S.boxes[R.bomb.i], by: R.bomb.by, all: R.bomb.s, left: R.bomb.s, on: false } : null; S.blown = 0; // blown: seconds since it went off
+	if (S.bomb) Object.assign(S.bomb.box, { bomb: true, fixed: S.bomb.by !== 'grab' });
 	S.gates = R.gates.map(g => {
 		const axis = g.axis != null ? g.axis : [0, 1, 2].find(i => g.b[i] - g.a[i] === 1), mid = (g.a[axis] + g.b[axis]) / 2, a = g.a.slice(), bb = g.b.slice();
 		if (axis === 1) a[1] = bb[1] - .3; else { a[axis] = mid - .15; bb[axis] = mid + .15; } // a trapdoor lies level with the floor around it
@@ -347,7 +350,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); let best = null, bd = 1e9;
 		const look = (o, dir, extra, left) => {
 			for (const b of S.boxes) {
-				if (b.held || b.pop > 0) continue;
+				if (b.held || b.pop > 0 || b.fixed) continue;
 				const to = sub(b.p, o), l = len(to), c = dot(to, dir) / (l || 1);
 				if (l > left + .4 || l < extra - .4 || c < .8) continue;
 				if (cast(o, norm(to), Math.max(0, l - .5), hard).t < l - .55) continue;
@@ -361,7 +364,19 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	};
 	function grab(p) {
 		if (p.hold) { drop(p); return; }
-		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); } else ev('no', { i: p.i });
+		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); if (best.bomb) startBomb(); } else ev('no', { i: p.i });
+	}
+	const startBomb = () => { const B = S.bomb; if (B.on) return; B.on = true; ev('fuse', { p: B.box.p.slice(), left: B.all }); };
+	function stepBomb(dt) {
+		const B = S.bomb, was = Math.ceil(B.left); if (!B.on && (B.by === 'start' || S.on[B.by])) startBomb(); if (!B.on) return;
+		B.left = Math.max(0, B.left - dt); if (Math.ceil(B.left) !== was && B.left) ev('tick', { left: Math.ceil(B.left) }); if (B.left) return;
+		const at = B.box.p.slice(); S.blown = 1e-6; for (const p of S.players) if (p.hold) drop(p); // everybody and everything flies away from it
+		for (const b of [...S.players, ...S.boxes]) { const d = sub(b.p, at), l = Math.hypot(d[0], d[2]), k = clamp(1.25 - l / 40, .6, 1.2), w = l > .1 ? [d[0] / l, d[2] / l] : [Math.sin(b.yaw), Math.cos(b.yaw)]; b.v = [w[0] * 11 * k, 7.5 * k, w[1] * 11 * k]; b.ground = false; b.fixed = false; if (b.player) b.air = .4; }
+		B.box.pop = 1e9; ev('boom', { p: at });
+	}
+	function stepBlast(dt) { // the room is lost: bodies fall where they may until it starts over
+		const was = S.blown; S.blown += dt; S.time += dt; for (const p of S.players) { p.in = blank(); stepPlayer(p, dt); } for (const b of S.boxes) stepBox(b, dt);
+		for (const t of [.18, .4, .7]) if (was < t && S.blown >= t) for (const p of S.players) ev('blast', { p: add(p.p, qrot(qaxis(0, 1, 0, p.yaw + (t - .4) * 3), [0, 1.2, -5 - t * 3])) });
 	}
 	function stance(p, low) { // crouch or stand up. The feet stay where they are, so crouching in the air reaches no higher
 		const h = low ? LOW : BODY, d = h[1] - p.h[1], b = { p: add(p.p, [0, d, 0]), h }, big = low ? p : b;
@@ -407,7 +422,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		p.v[1] -= GRAV * dt;
 		move(p, dt, 0);
 		for (const q of R.pads) if (p.ground && Math.abs(p.p[0] - q.p[0]) < .85 && Math.abs(p.p[2] - q.p[2]) < .85 && Math.abs(p.p[1] - p.h[1] - q.p[1]) < .1) { p.v[1] = q.v; p.ground = false; p.coyote = 0; p.buf = 0; q.t = 1; ev('pad', { p: q.p }); }
-		if (inWater(p) || p.p[1] < -2) home(p);
+		if (!S.blown && (inWater(p) || p.p[1] < -2)) home(p);
 		if (hard(cell(...p.p.map(Math.floor)))) { // wedged inside a wall: only possible if a portal closes on you
 			let in_ = false; for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (p.p.every((v, i) => v >= h.a[i] - .05 && v <= h.b[i] + .05)) in_ = true; }
 			if (!in_) unstick(p);
@@ -424,6 +439,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 
 	/* ---------- boxes ---------- */
 	function stepBox(b, dt) {
+		if (b.fixed) return;
 		if (b.pop > 0) { b.pop -= dt; if (b.pop <= 0) { b.p = b.home.slice(); b.v = [0, 0, 0]; ev('back', { p: b.p }); } return; }
 		if (b.held) {
 			const p = b.held, hp = holdPath(p, 1.65); let to = hp.to; b.side = null;
@@ -532,6 +548,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	const bodyIn = (b, a, c, pad) => [0, 1, 2].every(i => b.p[i] + b.h[i] > a[i] - pad && b.p[i] - b.h[i] < c[i] + pad);
 	S.step = dt => {
 		if (S.caught) return; // the bear got somebody: everything stops until the room starts over
+		if (S.blown) { stepBlast(dt); return; }
 		S.time += dt; const live = [...S.players, ...S.boxes.filter(b => b.pop <= 0)];
 		for (const k in S.portals) if (S.portals[k]) S.portals[k].age += dt;
 		for (const q of R.pads) q.t = Math.max(0, (q.t || 0) - dt * 3);
@@ -554,7 +571,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		for (const s of S.stars) if (!s.got) for (const p of S.players) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
 		for (const p of S.players) p.done = R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
 		if (S.bear && !S.winT) { stepBear(dt); const p = S.players.find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
-		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); }
+		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); } else if (S.bomb) stepBomb(dt);
 	};
 	light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them
 	if (expert) S.setExpert(true);

@@ -4,7 +4,7 @@
 'use strict';
 const T = THREE, { AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, PW, PH, v: V } = PB;
 const COL = { b: '#2f8cff', r: '#ff4d4d', b1: '#1c5fd6', b2: '#74c0fc', r1: '#c92a2a', r2: '#ff8787' };
-const CH = { green: '#40c057', purple: '#9775fa', orange: '#ff922b' };
+const CH = { green: '#40c057', purple: '#9775fa', orange: '#ff922b' }; for (const k of Object.keys(CH)) CH[k + '2'] = CH[k]; // green2 is a second green: a gate can need both green buttons
 const SKIN = [['#ffd43b', '#e8a700'], ['#74c0fc', '#1c7ed6'], ['#ffa8a8', '#e03131']];
 const EXIT = ['#51cf66', '#4dabf7', '#ff6b6b'];
 
@@ -42,6 +42,13 @@ window.View = function (canvas) {
 		g.fillStyle = '#1b4d28'; for (const x of [46, 82]) { g.beginPath(); g.arc(x, 54, 7, 0, 7); g.fill(); } g.strokeStyle = '#1b4d28'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(64, 66, 19, .3, Math.PI - .3); g.stroke();
 	});
 	const blobTex = paint(64, 64, (g, s) => { const q = g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(10,14,30,.6)'); q.addColorStop(.5, 'rgba(10,14,30,.38)'); q.addColorStop(1, 'rgba(10,14,30,0)'); g.fillStyle = q; g.fillRect(0, 0, s, s); });
+
+	const clockTex = paint(512, 64, () => {}); let clockSays = ''; // the time on the bomb, four times round
+	function clock(text, on) {
+		if (clockSays === text + on) return; clockSays = text + on; const c = clockTex.image, g = c.getContext('2d'); g.fillStyle = '#1a0d0d'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = on ? '#ff5a4d' : '#a8752f'; g.font = '800 42px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+		for (let i = 0; i < 4; i++) g.fillText(text, 64 + i * 128, 35, 120); clockTex.needsUpdate = true;
+	}
+	const minutes = s => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
 
 	/* ---------- shared shapes ---------- */
 	const rounded = (w, h, d, r) => { const s = new T.Shape(), x = w / 2 - r * .35, y = h / 2 - r * .35, q = r; s.moveTo(-x + q, -y); s.lineTo(x - q, -y); s.quadraticCurveTo(x, -y, x, -y + q); s.lineTo(x, y - q); s.quadraticCurveTo(x, y, x - q, y); s.lineTo(-x + q, y); s.quadraticCurveTo(-x, y, -x, y - q); s.lineTo(-x, -y + q); s.quadraticCurveTo(-x, -y, -x + q, -y); const b = r * .35, g = new T.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 4, curveSegments: 7 }); g.translate(0, 0, -(d - 2 * b) / 2); return g; };
@@ -101,7 +108,20 @@ window.View = function (canvas) {
 	const mSilver = basic({ map: silverTex }), mGleam = basic({ map: gleamTex, transparent: true, depthWrite: false }), mFrame = basic({ color: '#e9f1fb' });
 	const mGlass = basic({ map: glassTex, transparent: true, depthWrite: false });
 	const mBlob = basic({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-	const mBox = toon({ map: boxTex });
+	const mBox = toon({ map: boxTex }), mClock = basic({ map: clockTex });
+	const band = new T.CylinderGeometry(1, 1, 1, 48, 1, true), shell = new T.SphereGeometry(1, 40, 28);
+	const fire = (kind, blend) => M(new T.ShaderMaterial(Object.assign({ clipping: true, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { t: { value: 0 }, kind: { value: kind } },
+		vertexShader: clipV + `uniform float t, kind; varying vec3 o; varying float lump; float n3(vec3 p){ return sin(p.x * 3.1 + sin(p.y * 2.3 + t * 2.)) * sin(p.y * 3.7 - t * 1.4 + sin(p.z * 2.9)) * sin(p.z * 3.3 + t + sin(p.x * 2.1)); }
+			void main(){ o = position; lump = n3(position * 1.7) + .5 * n3(position * 4.1 + 3.); vec3 q = position * (1. + (kind < .5 ? .13 : .02) * lump); vec4 mvPosition = modelViewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}`,
+		fragmentShader: clipF + `uniform float t, kind; varying vec3 o; varying float lump;
+			void main(){
+				#include <clipping_planes_fragment>
+				float f = .5 + .5 * lump + .28 * sin(o.x * 17. + t * 5. + 4. * lump) * sin(o.y * 15. - t * 6.) * sin(o.z * 16. + t * 4.), hot = clamp(1.35 - t * .85 + f * .5, 0., 1.6);
+				vec3 c = mix(vec3(.13, .07, .06), vec3(.85, .16, .03), smoothstep(.1, .6, hot)); c = mix(c, vec3(1., .55, .08), smoothstep(.5, .95, hot)); c = mix(c, vec3(1., .95, .7), smoothstep(.9, 1.4, hot));
+				float a = kind < .5 ? .94 * (1. - smoothstep(1.7, 2.4, t)) : .75 * (1. - smoothstep(.1, .75, t));
+				gl_FragColor = vec4(kind < .5 ? c : vec3(1., .93, .8), a);
+				#include <colorspace_fragment>
+			}` }, blend ? { blending: T.AdditiveBlending } : {})));
 	const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 	const sideOf = n => n[0] ? [[0, 0, -n[0]], [0, 1, 0]] : n[1] ? [[1, 0, 0], [0, 0, -n[1]]] : [[n[2], 0, 0], [0, 1, 0]]; // right and up, seen from in front
 
@@ -184,13 +204,22 @@ window.View = function (canvas) {
 		q.body.position.set(0, asleep ? -.1 + Math.sin(time * 2.2) * .012 : Math.abs(Math.sin(step)) * .025, -b.climb * .16);
 		q.legs.forEach((l, i) => { l.rotation.x = asleep ? (i < 2 ? 1.35 : -1.35) : Math.sin(step + (i === 0 || i === 3 ? 0 : Math.PI)) * (.55 + b.swim * .5); });
 	}
+	function bombModel() { // a black ball with the time round its middle and a burning fuse
+		const g = new T.Group(), iron = flat('#2b303c'), rim = flat('#e03131'); g.add(mesh(ball, iron, 0, 0, 0, .4), mesh(band, mClock, 0, 0, 0, .415, .2, .415)); g.children[1].rotation.y = -Math.PI / 4; // a whole time faces whoever carries it, and what they carry turns with them in quarters
+		for (const s of [-1, 1]) g.add(mesh(cyl, rim, 0, s * .115, 0, .412, .03, .412)); const cap = new T.Group(); cap.add(mesh(cyl, mGrey, 0, .4, 0, .11, .1, .11), mesh(cyl, flat('#c9a36a'), .03, .5, 0, .022, .16, .022)); cap.children[1].rotation.z = -.35; cap.rotation.z = -.25; g.add(cap);
+		const spark = mesh(ball, glow('#ffe066'), .06, .58, 0, .06); cap.add(spark); return { g, spark };
+	}
+	const FIRE = .95; // how fast the fireball swells
+	const reaches = d => -Math.log(1 - Math.min(.95, Math.max(0, d - .4) / Math.hypot(S.W, S.H, S.D))) / FIRE; // when it gets to something this far away
+	function sparks(p) { if (Math.random() < .5) burst(p, 1, ['#ffe066', '#ffffff', '#ff922b'], 1.6, 1.4, .35, .3); }
 	const twin = q => { const c = q.clone(); c.matrixAutoUpdate = false; c.visible = false; return c; };
 
 	function wires(S) { // a dashed line along the floors and walls from each button and target to the gates it works
 		const face = (c, n) => c.join() + '|' + n.join(), hard = c => S.hard(S.cell(...c)), out = [];
 		const from = [...S.buttons.map(q => { const c = [Math.floor(q.p[0]), q.p[1] - 1, Math.floor(q.p[2])]; return { c, n: [0, 1, 0], ch: q.ch }; }), ...S.receivers.map(q => ({ c: q.cell, n: q.n, ch: q.ch }))];
-		for (const s of from) for (const g of S.gates.filter(g => g.ch.includes(s.ch))) {
-			const lo = g.a.map(Math.floor), hi = g.b.map(v => Math.ceil(v) - 1), near = c => c.every((v, i) => v >= lo[i] - (i === g.axis ? 0 : 1) && v <= hi[i] + (i === g.axis ? 0 : 1));
+		const ends = [...S.gates]; if (S.bomb) { const c = S.bomb.box.home.map(Math.floor); ends.push({ ch: [S.bomb.by], a: c, b: c.map(v => v + 1), exact: true }); } // and to a bomb that they start
+		for (const s of from) for (const g of ends.filter(g => g.ch.includes(s.ch))) {
+			const lo = g.a.map(Math.floor), hi = g.b.map(v => Math.ceil(v) - 1), near = c => c.every((v, i) => v >= lo[i] - (g.exact || i === g.axis ? 0 : 1) && v <= hi[i] + (g.exact || i === g.axis ? 0 : 1));
 			const seen = new Map([[face(s.c, s.n), { c: s.c, n: s.n, d: 0, from: null }]]), open = [seen.get(face(s.c, s.n))]; let end = null;
 			while (open.length) {
 				open.sort((a, b) => a.d - b.d); const f = open.shift(); if (f.gone) continue; f.gone = true;
@@ -254,7 +283,8 @@ window.View = function (canvas) {
 		for (const w of items.wires) own(w.me);
 		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); items.bots.push(q); }
 		items.bear = bearModel(); items.bear.g.visible = false; scene.add(items.bear.g);
-		for (const b of S.boxes) { const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
+		if (S.bomb) { items.fire = mesh(shell, fire(0)); items.shock = mesh(shell, fire(1, true)); for (const q of [items.shock, items.fire]) { q.visible = false; q.renderOrder = 7; scene.add(q); } items.puffs = Array.from({ length: 6 }, () => { const q = mesh(shell, fire(0)); q.visible = false; q.renderOrder = 7; scene.add(q); return { q, at: 0 }; }); }
+		for (const b of S.boxes) { if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
 		for (const g of S.gates) {
 			const size = V.sub(g.b, g.a), long = g.axis === 1 ? 0 : 1, m = basic({ map: barTex.clone(), color: CH[g.ch[0]], transparent: true }); m.map.repeat.set(1, size[long] * 2.5); m.map.needsUpdate = true; if (g.axis === 1) m.map.rotation = Math.PI / 2;
 			const q = mesh(cube, m); q.renderOrder = 2; scene.add(q); items.gates.push({ q, size, long });
@@ -303,6 +333,10 @@ window.View = function (canvas) {
 		if (e.t === 'pad') burst(e.p, 14, ['#f06595', '#ffdeeb'], 3, 3, 1, .5);
 		if (e.t === 'lit') burst(e.p, 20, ['#ffe066', '#ffa94d'], 2.5, 0, 1, .6);
 		if (e.t === 'back') burst(e.p, 16, ['#69db7c', '#d3f9d8'], 2, 1, 1, .6);
+		if (e.t === 'fuse') burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b'], 3.5, 3, .9, .7);
+		if (e.t === 'boom') { live.length = 0; burst(e.p, 190, ['#fff3bf', '#ffd43b', '#ff922b', '#e8590c', '#495057'], 17, 7, 3.6, 1.8); burst(e.p, 120, ['#e6d9b8', '#5c6887', '#434d69', '#86bfe4'], 13, 10, 5, 2.4); }
+		if (e.t === 'blast') { const f = items.puffs.sort((a, b) => a.at - b.at)[0]; f.at = S.blown; f.q.position.set(...e.p); f.q.rotation.set(e.p[0], e.p[2], 0); }
+		if (e.t === 'blast') burst(e.p, 60, ['#ffd43b', '#ff922b', '#e8590c', '#5c6887', '#e6d9b8'], 9, 4, 3.6, 1.3);
 		if (e.t === 'win') for (const p of S.players) burst(V.add(p.p, [0, 1, 0]), 110, PARTY, 5, 5, 1.7, 2.2);
 	}
 
@@ -320,6 +354,12 @@ window.View = function (canvas) {
 		}
 		S.players.forEach((p, i) => pose(items.bots[i], p, dt)); poseBear(S.bear, time);
 		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); });
+		if (S.bomb) {
+			const B = S.bomb, q = items.boxes[S.boxes.indexOf(B.box)], hurry = B.on && B.left < 10; clock(minutes(B.left), B.on); q.spark.visible = B.on; q.spark.scale.setScalar(.05 + .03 * Math.abs(Math.sin(time * 31))); const s = B.on && !S.winT ? 1 + (hurry ? .07 : .025) * Math.max(0, Math.sin(time * (hurry ? 12.6 : 6.3))) : 1; q.g.scale.setScalar(s);
+			if (B.on && !S.winT && !S.blown) sparks(V.add(B.box.p, V.qrot(V.qaxis(0, 1, 0, B.box.yaw), [.2, .56, 0])));
+			const t = S.blown, size = Math.hypot(S.W, S.H, S.D); for (const { q, at } of items.puffs) { const a = at ? t - at : 0; q.visible = a > 0 && a < 1.3; q.scale.setScalar(.2 + 2.6 * (1 - Math.exp(-a * 5))); q.material.uniforms.t.value = a * 1.9; }
+			for (const [m, k, r] of [[items.fire, FIRE, 1], [items.shock, 5, 1.3]]) { m.visible = t > 0; if (!t) continue; m.position.set(...B.box.p); m.scale.setScalar(.4 + size * r * (1 - Math.exp(-t * k))); m.material.uniforms.t.value = m === items.fire ? .5 + t * 1.5 : t; }
+		}
 		S.gates.forEach((g, i) => { const { q, size, long } = items.gates[i], left = Math.max(.001, 1 - g.open), s = size.slice(), c = V.mul(V.add(g.a, g.b), .5); s[long] *= left; c[long] = g.a[long] + s[long] / 2; if (g.axis === 1) c[1] -= .01; q.visible = g.open < .99; q.position.set(...c); q.scale.set(...s); });
 		S.buttons.forEach((b, i) => { const q = items.buttons[i]; q.top.position.y += ((b.down ? .055 : .11) - q.top.position.y) * Math.min(1, dt * 20); q.m.emissive.set(b.down ? CH[b.ch] : '#000'); q.m.emissiveIntensity = .5; });
 		S.R.pads.forEach((p, i) => { const t = p.t || 0; items.pads[i].top.position.y = Math.sin(t * 12) * t * .12; });
@@ -400,7 +440,7 @@ window.View = function (canvas) {
 	}
 
 	/* ---------- one picture ---------- */
-	const api = { stats, R, build, fx, sync, COL, burst, scale: 1, deep: 3,
+	const api = { stats, R, build, reaches, fx, sync, COL, burst, scale: 1, deep: 3,
 		size(w, h, dpr) { R.setPixelRatio(dpr); R.setSize(w, h, false); },
 		// views: [{ x, y, w, h, fov, who, pos, quat }] in page pixels from the top left
 		draw(views, H) {

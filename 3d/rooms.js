@@ -129,6 +129,23 @@ const SOLO = [
 		b.start(5, 3, 3, FWD).exit(14, 3, 18);
 		b.star(10, 3, 1).star(1, 3, 20).star(14, 9, 4);
 	} },
+	{ name: 'Mind the button', hint: 'That button opens the last gate, but it starts the bomb too. Get your way out ready before you press it. The crawl takes too long.', size: [19, 15, 24], build(b) {
+		b.fill(13, 1, 1, 17, 8, 5, DARK).fill(18, 9, 1, 18, 13, 5, WHITE).button(15, 9, 2, 'green').box(4, 1, 6).bomb(9, 1, 6, 12, 'green');
+		b.fill(1, 1, 9, 17, 13, 14, DARK).fill(2, 1, 9, 2, 1, 10, AIR).fill(2, 1, 10, 16, 1, 10, AIR).fill(16, 1, 11, 16, 1, 12, AIR).fill(2, 1, 12, 16, 1, 12, AIR).fill(2, 1, 12, 2, 1, 14, AIR); // the crawl: there, back, and out the far side
+		b.fill(1, 1, 0, 9, 4, 0, WHITE).fill(0, 1, 2, 0, 4, 7, WHITE).fill(0, 1, 15, 0, 4, 18, WHITE).fill(5, 1, 14, 11, 4, 14, WHITE);
+		b.fill(1, 1, 19, 17, 13, 19, DARK).fill(14, 1, 19, 16, 3, 19, AIR).gate(14, 1, 19, 16, 3, 19, 'green', 2);
+		b.start(6, 1, 3, FWD).exit(15, 1, 21);
+		b.star(17, 9, 5).star(11, 1, 1).star(9, 1, 12);
+	} },
+	{ name: 'Heavy and ticking', hint: 'The bomb is the only heavy thing here, and you need it in two places. It starts when you lift it, so look round first.', size: [19, 11, 24], build(b) {
+		b.fill(6, 1, 1, 6, 9, 6, DARK).button(3, 1, 2, 'green').bomb(15, 1, 3, 60, 'grab');
+		b.fill(1, 1, 10, 17, 9, 11, DARK).fill(13, 1, 10, 15, 3, 11, AIR).gate(13, 1, 10, 15, 3, 10, 'green', 2).fill(3, 1, 11, 11, 4, 11, WHITE); // the far side of this wall takes portals
+		b.fill(0, 1, 1, 0, 4, 8, WHITE).fill(8, 1, 0, 16, 4, 0, WHITE).fill(18, 1, 2, 18, 4, 8, WHITE);
+		b.emitter(0, 1, 15, [1, 0, 0]).receiver(18, 1, 15, [-1, 0, 0], 'orange');
+		b.fill(1, 1, 20, 17, 9, 20, DARK).fill(2, 1, 20, 4, 3, 20, AIR).gate(2, 1, 20, 4, 3, 20, 'orange', 2, true);
+		b.start(8, 1, 2, 240).exit(3, 1, 22);
+		b.star(1, 1, 9).star(17, 1, 13).star(9, 1, 18);
+	} },
 ];
 
 const COOP = [
@@ -276,6 +293,33 @@ const COOP = [
 		b.fill(9, 3, 16, 15, 12, 17, DARK).fill(12, 3, 17, 15, 6, 17, WHITE).fill(9, 3, 24, 15, 12, 33, DARK).fill(9, 4, 24, 15, 9, 24, MIRROR).fill(8, 3, 16, 8, 6, 18, DARK); // too low down in the drop, the mirror is out of sight
 		b.start(6, 3, 2, FWD).start(12, 3, 3, FWD).exit(4, 3, 31, 0).exit(11, 3, 21, 1);
 		b.star(1, 3, 7).star(1, 8, 12).star(9, 3, 14);
+	} },
+	{ name: 'Light the fuse', hint: 'The light opens the gate and lights the bomb. It holds two of your four portals. What can you get done before you light it?', size: [21, 15, 27], build(b) {
+		b.fill(1, 1, 1, 19, 2, 25, DARK).fill(1, 2, 9, 19, 2, 13, AIR).fill(1, 1, 9, 19, 1, 13, WATER);
+		b.emitter(0, 3, 4, [1, 0, 0]).receiver(0, 7, 6, [1, 0, 0], 'orange').fill(20, 3, 2, 20, 9, 8, WHITE).mark([20, 3.5, 4.5], [-1, 0, 0], 'light').mark([20, 7.5, 6.5], [-1, 0, 0], 'target').bomb(10, 3, 7, 22, 'orange');
+		b.fill(4, 3, 0, 16, 6, 0, WHITE).fill(0, 3, 14, 0, 6, 16, WHITE).fill(20, 3, 14, 20, 6, 16, WHITE);
+		b.fill(1, 3, 17, 19, 13, 17, DARK).fill(9, 3, 17, 11, 5, 17, AIR).gate(9, 3, 17, 11, 5, 17, 'orange', 2).fill(1, 3, 18, 7, 6, 18, WHITE).fill(1, 7, 18, 7, 13, 18, DARK).fill(13, 3, 18, 19, 6, 18, WHITE).fill(13, 7, 18, 19, 13, 18, DARK);
+		b.fill(1, 3, 23, 19, 6, 25, DARK).fill(3, 7, 26, 17, 11, 26, WHITE);
+		b.start(8, 3, 2, FWD).start(12, 3, 2, FWD).exit(7, 7, 24, 0).exit(13, 7, 24, 1);
+		b.star(1, 3, 8).star(19, 3, 15).star(10, 7, 24);
+	} },
+	{ name: 'You do mine, I do yours', hint: 'The bomb is ticking already! Each of you can see the wall your friend needs, but not your own. Shoot for each other, then let each other out.', size: [21, 11, 28], build(b) {
+		b.fill(1, 1, 1, 19, 2, 26, DARK).fill(1, 2, 8, 19, 2, 14, AIR).fill(1, 1, 8, 19, 1, 14, WATER).fill(10, 3, 1, 10, 9, 26, GLASS).fill(10, 3, 7, 10, 3, 7, AIR).bomb(10, 3, 7, 40);
+		b.fill(1, 3, 15, 7, 9, 15, DARK).fill(4, 3, 16, 4, 9, 20, WHITE).fill(3, 3, 16, 3, 9, 20, DARK).fill(13, 3, 15, 19, 9, 15, DARK).fill(16, 3, 16, 16, 9, 20, WHITE).fill(17, 3, 16, 17, 9, 20, DARK); // each hidden wall shows only from across the glass
+		b.fill(1, 3, 0, 9, 6, 0, WHITE).fill(11, 3, 0, 19, 6, 0, WHITE).fill(0, 3, 2, 0, 6, 6, WHITE).fill(20, 3, 2, 20, 6, 6, WHITE);
+		b.fill(1, 3, 21, 9, 9, 21, DARK).fill(6, 3, 21, 8, 5, 21, AIR).gate(6, 3, 21, 8, 5, 21, 'purple', 2).fill(11, 3, 21, 19, 9, 21, DARK).fill(12, 3, 21, 14, 5, 21, AIR).gate(12, 3, 21, 14, 5, 21, 'green', 2);
+		b.button(7, 3, 18, 'green').button(13, 3, 24, 'purple');
+		b.start(7, 3, 2, FWD).start(13, 3, 2, FWD).exit(3, 3, 24, 0).exit(17, 3, 24, 1);
+		b.star(1, 3, 7).star(19, 3, 7).star(9, 3, 24);
+	} },
+	{ name: 'Hot potato', hint: 'Every gate needs two buttons pressed on the other side: stand on one, and put the bomb on the other. Then throw it to your friend through the gap. It starts ticking when you lift it.', size: [17, 10, 28], build(b) {
+		b.fill(8, 1, 1, 8, 8, 26, GLASS).fill(8, 1, 9, 8, 7, 9, DARK).fill(8, 3, 9, 8, 7, 19, DARK).fill(8, 1, 14, 8, 7, 14, DARK).fill(8, 1, 19, 8, 7, 19, DARK).fill(8, 4, 10, 8, 6, 13, AIR).fill(8, 4, 15, 8, 6, 18, AIR); // two windows without glass, in a frame that shows them and carries the dashed lines
+		b.fill(9, 1, 9, 15, 8, 9, DARK).fill(11, 1, 9, 13, 3, 9, AIR).gate(11, 1, 9, 13, 3, 9, ['green', 'green2'], 2).button(2, 1, 5, 'green').button(6, 1, 5, 'green2');
+		b.fill(1, 1, 14, 7, 8, 14, DARK).fill(3, 1, 14, 5, 3, 14, AIR).gate(3, 1, 14, 5, 3, 14, ['purple', 'purple2'], 2).button(10, 1, 15, 'purple').button(14, 1, 15, 'purple2');
+		b.fill(9, 1, 19, 15, 8, 19, DARK).fill(11, 1, 19, 13, 3, 19, AIR).gate(11, 1, 19, 13, 3, 19, ['orange', 'orange2'], 2).button(2, 1, 20, 'orange').button(6, 1, 20, 'orange2');
+		b.bomb(4, 1, 8, 90, 'grab').fill(0, 1, 2, 0, 4, 7, WHITE).fill(16, 1, 2, 16, 4, 7, WHITE).fill(9, 1, 0, 15, 4, 0, WHITE).fill(16, 1, 21, 16, 4, 25, WHITE);
+		b.start(4, 1, 2, FWD).start(12, 1, 2, FWD).exit(4, 1, 24, 0).exit(12, 1, 24, 1);
+		b.star(1, 1, 12).star(15, 1, 11).star(1, 1, 26);
 	} },
 ];
 

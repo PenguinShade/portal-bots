@@ -66,13 +66,19 @@ async function onAPhone(name) {
 	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); say(await at(page, 'menu'), 'Main menu leaves the room');
 	await touch.tap('#gear'); await at(page, 'pause'); await page.goBack(); say(await at(page, 'menu'), 'the back button closes Settings');
 
+	await touch.tap('.card[data-i="0"] [data-r="19"]'); await at(page, 'play'); say(await page.locator('#fuse').isHidden() && await page.locator('#tgrab').textContent() === 'Bomb', 'a bomb nobody has touched shows no countdown');
+	await page.evaluate(() => { const p = __game3d.S.players[0]; p.p = [13.4, 1.8, 3.2]; p.v = [0, 0, 0]; }); await aim(page, 15.5, 1.4, 3.5); await touch.tap('#tgrab');
+	say(await until(page, () => __game3d.S.bomb.on && /^0:\d\d$|^1:00$/.test(document.getElementById('fuse').innerText.trim())), 'picking it up starts the countdown'); for (const q of ['#where', '#count', '#tpause', '#tgrab', '.news.on']) say(!await overlap(page, '#fuse', q), 'the countdown and ' + q + ' do not overlap'); await shot('5-bomb');
+	await page.evaluate(() => { __game3d.S.bomb.left = .2; }); say(await until(page, () => /Boom/.test(document.querySelector('.news.on')?.textContent)), 'when time is up, it goes off and the screen says so'); say(await until(page, () => !__game3d.S.blown && !__game3d.S.bomb.on && __game3d.S.bomb.left === 60) && await at(page, 'play'), 'then the room starts over');
+	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu');
+
 	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
 	await shot('4-won');
 	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
 	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
 	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
-	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'Play it again starts the same room');
-	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 18', 'Next room goes on');
+	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 20', 'Play it again starts the same room');
+	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 20', 'Next room goes on');
 	await win(page); await page.goBack(); say(await at(page, 'menu'), 'the back button leaves a finished room for the menu');
 	await page.goBack(); say(await page.waitForURL('**/hub', { timeout: 5000 }).then(() => true, () => false), 'one press on the menu leaves the game');
 	await t.end();
@@ -104,15 +110,18 @@ async function onALaptop(name) {
 	const press = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await frames(page); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await frames(page); };
 	const RIGHT = 15, A = 0, START = 9;
 	await press(RIGHT); say(await page.locator('.choice.sel').textContent() === 'Play it again', 'a controller moves along the buttons');
-	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'A picks one');
+	await press(A); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 21', 'A picks one');
 	await press(START); say(await at(page, 'pause'), 'Start pauses'); await shot('5-paused'); await page.keyboard.press('Escape'); say(await at(page, 'play'), 'Escape closes the pause screen');
 	await page.keyboard.press('Escape'); await at(page, 'pause'); await page.locator('.row >> text=Expert mode').click(); await page.keyboard.press('Escape'); await at(page, 'play');
 	say(await page.evaluate(() => !!__game3d.S.bear && __game3d.set.expert), 'expert mode can be turned on in the middle of a room');
 	await page.evaluate(() => { const S = __game3d.S, p = S.players[0], b = S.bear; b.wake = 0; b.path = []; b.p = [p.p[0], p.p[1] - .46, p.p[2] + .3]; });
 	say(await until(page, () => [...document.querySelectorAll('.news.on')].map(e => e.textContent).join() === 'The bear got you!,The bear got your friend!'), 'both players are told when the bear gets one of them'); await page.waitForTimeout(400); await shot('6-caught');
-	say(await until(page, () => !__game3d.S.caught && __game3d.S.bear.wake > 0) && await at(page, 'play') && await roomShown(page) === 'Room 1 of 18', 'then the room starts over, with the bear asleep');
+	say(await until(page, () => !__game3d.S.caught && __game3d.S.bear.wake > 0) && await at(page, 'play') && await roomShown(page) === 'Room 1 of 21', 'then the room starts over, with the bear asleep');
 	await page.evaluate(() => { __game3d.set.expert = false; __game3d.load(0, 8); const p = __game3d.S.players[0]; p.p = [6, 3.8, 16.5]; p.yaw = Math.PI; }); await frames(page); say(await page.evaluate(() => !__game3d.S.bear), 'no bear without expert mode');
 	await page.evaluate(() => { const p = __game3d.S.players[0]; p.in.one = true; __game3d.S.step(1 / 60); }); say(await until(page, () => /Zapped/.test(document.querySelector('.news.on')?.textContent)) && (await robot(page)).z < 5, 'a shot that comes back off a mirror sends you to the start, and the screen says so'); await shot('7-zapped');
+	await page.evaluate(() => __game3d.load(1, 19)); say(await until(page, () => __game3d.S.bomb.on && __game3d.S.bomb.left < 39.5 && [...document.querySelectorAll('.news.on')].map(e => e.textContent).join() === 'Get home before the bomb goes off!,Get home before the bomb goes off!'), 'both players are told that a bomb is ticking'); for (const q of ['#where', '#count', '.news.on']) say(!await overlap(page, '#fuse', q), 'the countdown and ' + q + ' do not overlap');
+	await page.keyboard.press('Escape'); await at(page, 'pause'); const left = await page.evaluate(() => __game3d.S.bomb.left); await page.waitForTimeout(600); say(await page.evaluate(() => __game3d.S.bomb.left) === left, 'pausing stops the countdown'); await page.keyboard.press('Escape'); await at(page, 'play');
+	await page.evaluate(() => { __game3d.S.bomb.left = .2; }); say(await until(page, () => __game3d.S.blown > .3), 'the bomb goes off for both'); await shot('8-boom'); say(await until(page, () => !__game3d.S.blown && __game3d.S.bomb.left > 30) && await roomShown(page) === 'Room 20 of 21', 'then the room starts over');
 	if (!slow) {
 		const paced = await page.evaluate(() => { // how sharp the picture ends up when the time between pictures is what f says
 			const g = __game3d, run = (n, f) => { for (let i = 0; i < n; i++) g.pace(f(g.view.scale)); return [g.view.scale, g.view.deep]; };
