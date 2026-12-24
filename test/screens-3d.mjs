@@ -8,14 +8,15 @@ const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/jso
 const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
 const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
 const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-const slowGraphics = process.platform === 'linux'; // the publish workflow has no graphics card, and uses the Chrome its machine comes with
+const slow = !!process.env.CI; // the publish workflow's machine has no graphics card, so there it draws small and plays one screen at a time, in the Chrome it comes with. Try that here with CI=1
 const only = process.argv[2];
 let failed = 0;
 fs.mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch({ ...process.env.CI && { channel: 'chrome' }, args: ['--mute-audio', ...slowGraphics ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
+const browser = await chromium.launch({ ...slow && { channel: 'chrome' }, args: ['--mute-audio', ...slow ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
 const jobs = { phone: onAPhone, 'phone-sideways': onAPhone, laptop: onALaptop, loading: whileLoading };
-const done = await Promise.allSettled(Object.entries(jobs).filter(([name]) => !only || only === name).map(([name, job]) => job(name)));
+const todo = Object.entries(jobs).filter(([name]) => !only || only === name), done = [];
+if (slow) for (const [name, job] of todo) done.push(...await Promise.allSettled([job(name)])); else done.push(...await Promise.allSettled(todo.map(([name, job]) => job(name))));
 for (const r of done) if (r.status === 'rejected') { failed++; console.log('FAIL ', r.reason.stack); }
 await browser.close();
 console.log(failed ? failed + ' failed' : 'all good');
@@ -43,7 +44,7 @@ async function onAPhone(name) {
 	say((await robot(page)).z > before.z + .5, 'the left thumb walks');
 	await touch.drag(view.width * .7, view.height * .4, 90, 0, 200);
 	say(Math.abs((await robot(page)).yaw - before.yaw) > .2, 'the right thumb looks round');
-	await touch.press('#tjump'); say(await until(page, () => __game3d.S.players[0].v[1] > 1), 'Jump jumps');
+	const up = until(page, () => __game3d.S.players[0].v[1] > 1); await touch.press('#tjump'); say(await up, 'Jump jumps');
 	await until(page, () => __game3d.S.players[0].ground);
 	await touch.tap('#tduck'); say(await until(page, () => __game3d.S.players[0].low), 'Crouch crouches');
 	await touch.tap('#tduck'); say(await until(page, () => !__game3d.S.players[0].low), 'Crouch again stands up');
@@ -107,9 +108,9 @@ async function onALaptop(name) {
 }
 
 async function whileLoading(name) {
-	const slow = await open(name, { hold: 'game.js' });
-	slow.say(/^Loading/.test(await slow.page.locator('#loading').innerText()), 'a slow page says Loading');
-	await slow.page.waitForTimeout(300); await slow.shot('1-slow'); slow.letGo(); slow.say(await until(slow.page, () => !document.getElementById('loading')), 'the message goes once the game shows'); await slow.end();
+	const late = await open(name, { hold: 'game.js' });
+	late.say(/^Loading/.test(await late.page.locator('#loading').innerText()), 'a slow page says Loading');
+	await late.page.waitForTimeout(300); await late.shot('1-slow'); late.letGo(); late.say(await until(late.page, () => !document.getElementById('loading')), 'the message goes once the game shows'); await late.end();
 	const lost = await open(name, { lose: 'three.min.js' });
 	lost.say(await until(lost.page, () => /didn't load/.test(document.getElementById('loading').innerText)) && await onTop(lost.page, '#loading button'), 'a lost file says so and offers Try again');
 	await lost.shot('2-lost'); await lost.ctx.close();
@@ -119,7 +120,7 @@ async function whileLoading(name) {
 
 async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
 	const say = (ok, what, extra = '') => { if (!ok) failed++; console.log(`${ok ? 'ok   ' : 'FAIL '} [${name}] ${what} ${ok ? '' : extra}`); };
-	const ctx = await browser.newContext({ ...SIZES[name] || SIZES.phone, ...slowGraphics && { deviceScaleFactor: 1 }, locale: 'en-US', timezoneId: 'America/Denver' });
+	const ctx = await browser.newContext({ ...SIZES[name] || SIZES.phone, ...slow && { deviceScaleFactor: 1 }, locale: 'en-US', timezoneId: 'America/Denver' });
 	await ctx.addInitScript(() => { window.pads = []; navigator.getGamepads = () => window.pads; });
 	let letGo; const held = new Promise(r => { letGo = r; });
 	await ctx.route('http://game.test/**', async r => {
@@ -133,7 +134,7 @@ async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
 	page.on('pageerror', e => errors.push(e.message));
 	await page.goto('http://game.test/hub'); await page.goto('http://game.test/3d/', { waitUntil: hold ? 'commit' : 'load' });
 	if (hold) await page.waitForSelector('#loading');
-	else if (!lose) { await page.waitForFunction(() => window.__game3d && !document.getElementById('loading'), null, { timeout: 30000 }); await page.waitForTimeout(200); }
+	else if (!lose) { await page.waitForFunction(() => window.__game3d && !document.getElementById('loading'), null, { timeout: 30000 }); if (slow) await page.evaluate(() => { __game3d.view.scale = .3; __game3d.view.deep = 1; dispatchEvent(new Event('resize')); }); await page.waitForTimeout(200); }
 	return { page, ctx, say, letGo, shot: n => page.screenshot({ path: `${OUT}${name}-${n}.png`, scale: 'css' }), end() { say(!errors.length, 'no errors', errors.join(' | ')); return ctx.close(); } };
 }
 
