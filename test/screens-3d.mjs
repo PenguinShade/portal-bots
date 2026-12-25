@@ -8,6 +8,7 @@ const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/jso
 const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
 const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
 const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+const NEW = [[21, 'New: the clock button'], [25, 'New: bubbles'], [29, 'New: the moon button'], [33, 'New: the wind-up mouse'], [37, 'New: the watcher'], [38, 'Watchers can\'t see behind them'], [39, 'Light blinds a watcher']]; // the rooms that explain something new
 const slow = !!process.env.CI; // the publish workflow's machine has no graphics card, so there it draws small and plays one screen at a time, in the Chrome it comes with. Try that here with CI=1
 const only = process.argv[2];
 let failed = 0;
@@ -76,15 +77,17 @@ async function onAPhone(name) {
 	await touch.tap('.card[data-i="0"] [data-r="15"]'); await at(page, 'play'); await toBox(page); await frames(page); say(await page.locator('.tip.on').count() === 0, 'nothing about throwing before you pick up the box'); await touch.tap('#tgrab');
 	say(await until(page, () => /^Tap Throw to throw the box/.test(document.querySelector('#h0 .tip.on')?.textContent)), 'picking up a box you need to throw says to tap Throw'); await page.waitForTimeout(250); await hears(t, ['#h0 .tip'], '6-how-to-throw'); await page.evaluate(() => TESS.say('end', true));
 	for (const q of ['#where', '#count', '#tpause', '#stamp', '#tjump', '#tone', '#ttwo', '#tduck', '#tgrab', '#stick']) say(!await overlap(page, '#h0 .tip', q), 'how to throw does not cover ' + q); await touch.tap('#tone'); say(await until(page, () => !document.querySelector('.tip.on') && !__game3d.S.players[0].hold), 'it goes once you throw');
-	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu');
+	for (const [r, words] of NEW) { await page.evaluate(r => __game3d.load(0, r), r - 1); say(await tipSays(page, words), `room ${r} explains: ${words}`); await page.waitForTimeout(250); await hears(t, ['#h0 .tip'], '6-new-' + r); const over = []; for (const q of ['#where', '#count', '#tpause', '#stamp', '#tjump', '#tone', '#ttwo', '#tduck', '#tgrab', '#stick']) if (await overlap(page, '#h0 .tip', q)) over.push(q); say(!over.length, 'and covers no button', over.join(' ')); }
+	await page.evaluate(() => __game3d.load(0, 32)); await toBox(page); say(await until(page, () => document.querySelector('#tgrab').textContent === 'Mouse'), 'by the wind-up mouse, the button says Mouse'); await touch.tap('#tgrab'); say(await until(page, () => __game3d.S.players[0].hold?.mouse), 'and picks it up'); await touch.tap('#tgrab'); say(await until(page, () => !document.querySelector('.tip.on')), 'the explanation goes once you set the mouse down');
+	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu'); say(await page.locator('.card[data-i="0"] [data-r="32"]').isVisible() && await page.locator('.card[data-i="0"] [data-r="0"]').count() === 0, 'the menu shows the 20 rooms you were in'); await shot('7-menu-more'); say(await clear(page) && await sameSize(page), 'and still covers nothing'); await touch.tap('[data-leaf]'); say(await page.locator('.card[data-i="0"] [data-r="0"]').isVisible(), 'Back shows the first 20'); await touch.tap('[data-leaf]'); await touch.tap('.card[data-i="0"] [data-r="39"]'); say(await at(page, 'play') && await roomShown(page) === 'Room 40 of 40', 'More leads to room 40'); await win(page); await shot('7-all-done'); say(await page.locator('.choice').count() > 0, 'the last room ends with a choice'); await touch.tap('.choice >> text=Main menu'); await at(page, 'menu'); say(await page.locator('.card[data-i="0"] [data-r="0"]').isVisible() && !await overlap(page, '#keys', '#fs'), 'the menu starts over at room 1, with the help clear of the full screen button');
 
 	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
 	await shot('4-won'); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#fs', '#stamp'], '4-won-narrator');
 	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
 	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
 	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
-	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 20', 'Play it again starts the same room');
-	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 20', 'Next room goes on');
+	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 40', 'Play it again starts the same room');
+	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 40', 'Next room goes on');
 	await win(page); await page.goBack(); say(await at(page, 'menu'), 'the back button leaves a finished room for the menu');
 	await page.goBack(); say(await page.waitForURL('**/hub', { timeout: 5000 }).then(() => true, () => false), 'one press on the menu leaves the game');
 	await t.end();
@@ -142,6 +145,9 @@ async function onALaptop(name) {
 	const duckTip = q => page.waitForFunction(q => new RegExp(q).test(document.querySelector('#h0 .tip.on')?.textContent), q, { timeout: 6000 }).then(() => true, () => false); await page.evaluate(() => __game3d.load(0, 10)); say(await duckTip('^Hold C or Shift to crouch'), 'the first room that needs a crouch says how, with the keyboard', await tips()); await page.waitForTimeout(250); await hears(t, ['#h0 .tip'], '11-how-to-crouch'); await page.keyboard.down('KeyC'); say(await until(page, () => !document.querySelector('.tip.on')), 'it goes once you crouch'); await page.keyboard.up('KeyC');
 	await page.evaluate(() => __game3d.load(1, 12)); say(await duckTip('^B crouches') && /^B crouches.*\|B crouches/.test(await tips()), 'with controllers, both players are told about B', await tips()); await press(1); say(await until(page, () => __game3d.S.players[0].low) && /^\|B crouches/.test(await tips()), 'it goes for the player who crouched', await tips()); await page.evaluate(() => __game3d.load(0, 17)); await page.waitForTimeout(200); say(await tips() === '|', 'later rooms leave it out once somebody has crouched', await tips());
 	await page.evaluate(() => __game3d.load(0, 3)); await toBox(page); await page.keyboard.press('KeyE'); say(await until(page, () => !!__game3d.S.players[0].hold) && await tips() === '|', 'a room that needs no throw says nothing');
+	for (const [r, words] of NEW) { await page.evaluate(r => __game3d.load(0, r), r - 1); say(await tipSays(page, words), `room ${r} explains: ${words}`); await page.waitForTimeout(250); await hears(t, ['#h0 .tip', '#where', '#count'], '12-new-' + r); }
+	await page.evaluate(() => { __game3d.load(0, 20); __game3d.S.players[0].p = [5.5, 1.8, 6.5]; }); say(await until(page, () => __game3d.S.on.green), 'the clock button is down'); await page.evaluate(() => { __game3d.S.players[0].p = [5.5, 1.8, 12]; }); say(await until(page, () => !__game3d.S.on.green) && await until(page, () => !document.querySelector('.tip.on')), 'it runs out, and its explanation goes');
+	await page.evaluate(() => { __game3d.load(0, 36); __game3d.S.players[0].p = [4.5, 1.8, 7]; }); say(await until(page, () => /The watcher saw you/.test(document.querySelector('#h0').textContent)), 'the watcher blows you up, and it says who did it'); await page.waitForTimeout(200); await shot('13-watcher'); await page.evaluate(() => { __game3d.load(0, 28); __game3d.S.boxes[0].p = [3.5, 1.6, 5.5]; }); say(await until(page, () => /Moon gravity/.test(document.querySelector('#where').textContent)), 'the top of the screen says when there is moon gravity'); await shot('14-moon');
 	if (!slow) {
 		const paced = await page.evaluate(() => { // how sharp the picture ends up when the time between pictures is what f says
 			const g = __game3d, run = (n, f) => { for (let i = 0; i < n; i++) g.pace(f(g.view.scale)); return [g.view.scale, g.view.deep]; };
@@ -162,7 +168,8 @@ async function whileLoading(name) {
 	lost.say(await until(lost.page, () => /didn't load/.test(document.getElementById('loading').innerText)) && await onTop(lost.page, '#loading button'), 'a lost file says so and offers Try again');
 	await lost.shot('2-lost'); await lost.ctx.close();
 	const plain = await open(name, { pushedAt: null });
-	plain.say(await plain.page.locator('#stamp').textContent() === 'Not pushed', 'with no pushed time it says Not pushed'); await plain.end();
+	plain.say(await plain.page.locator('#stamp').textContent() === 'Not pushed', 'with no pushed time it says Not pushed');
+	await plain.page.evaluate(() => { localStorage.setItem('portalbots3d-room-0', '0'); ROOMS.SOLO.slice(0, 20).forEach(r => localStorage.setItem('portalbots3d-best-0-' + r.name, '{"d":1,"t":1,"s":0}')); }); await plain.page.reload(); plain.say(await until(plain.page, () => document.querySelector('.card[data-i="0"] .pick')?.textContent === '21'), 'whoever finished the first 20 rooms starts at 21'); await plain.end();
 }
 
 async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
@@ -193,6 +200,7 @@ async function fingers({ page, ctx }) { // real touches, one finger at a time
 }
 
 function clear(page) { return page.evaluate(() => { const at = e => e.getBoundingClientRect(), p = at(document.getElementById('expert')); return p.left >= 0 && p.right <= innerWidth && [...document.querySelectorAll('h1, .card, #keys, #gear, #fs, #stamp')].every(e => { const r = document.createRange(); r.selectNodeContents(e); const q = e.matches('h1') ? r.getBoundingClientRect() : at(e); return !q.width || !(p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom); }); }); }
+function tipSays(page, words) { return page.waitForFunction(w => document.querySelector('#h0 .tip.on')?.textContent.startsWith(w), words, { timeout: 15000 }).then(() => true, () => false); }
 function until(page, f) { return page.waitForFunction(f, null, { timeout: 15000 }).then(() => true, () => false); }
 function at(page, screen) { return page.waitForFunction(q => __game3d.screen === q, screen, { timeout: 15000 }).then(() => true, () => false); }
 function robot(page, i = 0) { return page.evaluate(i => { const p = __game3d.S.players[i]; return { x: p.p[0], z: p.p[2], yaw: p.yaw }; }, i); }

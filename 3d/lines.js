@@ -2,6 +2,15 @@
 (function (root) {
 'use strict';
 const LINES = {
+	clock: ["This button has a clock in it. It won't wait for you. Neither will I."],
+	bubbles: ["Bubbles! They carry robots, boxes and bad ideas. Hop in."],
+	moon: ["Yellow button, moon gravity. You'll finally be light on your feet."],
+	mouse: ["That's my wind-up mouse. He never stops to think. You two will get along."],
+	watcher: ["Meet the watcher. He never blinks, and he never laughs at my jokes."],
+	behind: ["Watchers have no eyes in the back of their heads. I had a budget."],
+	dazzle: ["He can't stand bright light. Or bright robots. So you should be fine."],
+	seen: ["He saw you. Everybody saw you.", "Hide behind something! Something that isn't me.", "Next time, try standing where he is not looking."],
+	bonk: ["Good night, watcher. That's going to leave a dent.", "He didn't see that coming. That was his whole job."],
 	hello: ["Hello, robots. I'm Tess. That's short for Testing, Evaluation and Sarcasm System."],
 	back: ["Oh good, you're back. I told everybody you had quit.", "Welcome back. I kept your old scores. I laughed at them all night.", "It's you again. I'll go and find a mop."],
 	start: ["New room, same robot. Let's keep our hopes low.", "I finished this room with my eyes closed. And I was unplugged.", "This room is easy. For a toaster.", "My grandmother solved this room. She's a calculator.", "I've seen your last score, so I brought a snack.", "Take your time. I'm only getting rusty.", "I believe in you. Ha ha! They told me to practice my jokes.", "Good luck. You'll need it, and I've hidden it.", "Nobody has ever gotten stuck in this room. So, no pressure.", "I made this room extra hard. You're welcome."],

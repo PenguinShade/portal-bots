@@ -2,9 +2,9 @@
 // Portals are real windows: for each one the room is drawn again from the other side, through a stencil the shape of the portal.
 (function () {
 'use strict';
-const T = THREE, { AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, PW, PH, v: V } = PB;
+const T = THREE, { AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, HOLE, PW, PH, v: V } = PB;
 const COL = { b: '#2f8cff', r: '#ff4d4d', b1: '#1c5fd6', b2: '#74c0fc', r1: '#c92a2a', r2: '#ff8787' };
-const CH = { green: '#40c057', purple: '#9775fa', orange: '#ff922b' }; for (const k of Object.keys(CH)) CH[k + '2'] = CH[k]; // green2 is a second green: a gate can need both green buttons
+const CH = { green: '#40c057', purple: '#9775fa', orange: '#ff922b', moon: '#fcc419' }; for (const k of Object.keys(CH)) CH[k + '2'] = CH[k]; // green2 is a second green: a gate can need both green buttons
 const SKIN = [['#ffd43b', '#e8a700'], ['#74c0fc', '#1c7ed6'], ['#ffa8a8', '#e03131']];
 const EXIT = ['#51cf66', '#4dabf7', '#ff6b6b'];
 
@@ -31,6 +31,8 @@ window.View = function (canvas) {
 		g.fillStyle = '#65718f'; g.fillRect(2, 2, s - 4, 3); g.fillRect(2, 2, 3, s - 4);
 		for (const x of [20, s - 20]) for (const y of [20, s - 20]) { g.fillStyle = '#4a5571'; g.beginPath(); g.arc(x + 1, y + 2, 7, 0, 7); g.fill(); g.fillStyle = '#727f9f'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
 	});
+	const holeTex = paint(128, 128, (g, s) => { g.drawImage(slateTex.image, 0, 0); g.fillStyle = '#8d97ad'; g.beginPath(); g.arc(64, 76, 41, Math.PI, 0); g.lineTo(105, s); g.lineTo(23, s); g.fill(); g.fillStyle = '#12151f'; g.beginPath(); g.arc(64, 78, 33, Math.PI, 0); g.lineTo(97, s); g.lineTo(31, s); g.fill(); });
+	const laneTex = paint(64, 64, (g, s) => { g.fillStyle = 'rgba(255,255,255,.34)'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.moveTo(8, 40); g.lineTo(32, 16); g.lineTo(56, 40); g.lineTo(56, 52); g.lineTo(32, 28); g.lineTo(8, 52); g.fill(); g.fillRect(0, 0, 3, s); g.fillRect(s - 3, 0, 3, s); }, true);
 	const skyTex = paint(128, 128, (g, s) => { g.fillStyle = '#86bfe4'; g.fillRect(0, 0, s, s); g.fillStyle = '#93c9ea'; g.fillRect(1.5, 1.5, s - 3, s - 3); g.fillStyle = '#9dd0ef'; g.beginPath(); g.roundRect(10, 10, s - 20, s - 20, 14); g.fill(); });
 	const lampTex = paint(64, 64, (g, s) => { g.fillStyle = '#93c9ea'; g.fillRect(0, 0, s, s); g.fillStyle = '#fffbe8'; g.beginPath(); g.roundRect(7, 7, s - 14, s - 14, 12); g.fill(); });
 	const silverTex = paint(128, 128, (g, s) => { const q = g.createLinearGradient(0, 0, s, s); for (const [a, c] of [[0, '#b9cbe0'], [.3, '#eef5ff'], [.45, '#c3d4e8'], [.6, '#f7fbff'], [1, '#aebfd6']]) q.addColorStop(a, c); g.fillStyle = q; g.fillRect(0, 0, s, s); });
@@ -104,7 +106,7 @@ window.View = function (canvas) {
 				gl_FragColor = vec4(c, 1.);
 				#include <colorspace_fragment>
 			}` }));
-	const mTile = basic({ map: tileTex, vertexColors: true }), mSlate = basic({ map: slateTex, vertexColors: true }), mSky = basic({ map: skyTex, vertexColors: true }), mLamp = basic({ map: lampTex });
+	const mTile = basic({ map: tileTex, vertexColors: true }), mSlate = basic({ map: slateTex, vertexColors: true }), mSky = basic({ map: skyTex, vertexColors: true }), mLamp = basic({ map: lampTex }), mHole = basic({ map: holeTex, vertexColors: true });
 	const mSilver = basic({ map: silverTex }), mGleam = basic({ map: gleamTex, transparent: true, depthWrite: false }), mFrame = basic({ color: '#e9f1fb' });
 	const mGlass = basic({ map: glassTex, transparent: true, depthWrite: false });
 	const mBlob = basic({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -126,7 +128,7 @@ window.View = function (canvas) {
 	const sideOf = n => n[0] ? [[0, 0, -n[0]], [0, 1, 0]] : n[1] ? [[1, 0, 0], [0, 0, -n[1]]] : [[n[2], 0, 0], [0, 1, 0]]; // right and up, seen from in front
 
 	function bake(S) { // soft light: how much of each ceiling lamp and of the open room every corner can see
-		const { W, H, D, grid } = S, solid = (x, y, z) => { if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D) return true; const t = grid[x + W * (y + H * z)]; return t === WHITE || t === DARK || t === LAMP || t === MIRROR; };
+		const { W, H, D, grid } = S, solid = (x, y, z) => { if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D) return true; const t = grid[x + W * (y + H * z)]; return t === WHITE || t === DARK || t === LAMP || t === MIRROR || t === HOLE; };
 		function far(ox, oy, oz, dx, dy, dz, max) {
 			let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz), t = 0; const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ax = Math.abs(1 / dx), ay = Math.abs(1 / dy), az = Math.abs(1 / dz);
 			let mx = (dx > 0 ? x + 1 - ox : ox - x) * ax, my = (dy > 0 ? y + 1 - oy : oy - y) * ay, mz = (dz > 0 ? z + 1 - oz : oz - z) * az;
@@ -223,6 +225,17 @@ window.View = function (canvas) {
 		q.body.position.set(0, asleep ? -.1 + Math.sin(time * 2.2) * .012 : Math.abs(Math.sin(step)) * .025, -b.climb * .16);
 		q.legs.forEach((l, i) => { l.rotation.x = asleep ? (i < 2 ? 1.35 : -1.35) : Math.sin(step + (i === 0 || i === 3 ? 0 : Math.PI)) * (.55 + b.swim * .5); });
 	}
+	const crescent = (() => { const s = new T.Shape(); for (let i = 0; i <= 24; i++) { const a = -2.2 + i / 24 * 4.4; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * -1, Math.sin(a)); } for (let i = 24; i >= 0; i--) { const a = -1.55 + i / 24 * 3.1; s.lineTo(Math.cos(a) * -.72 + .5, Math.sin(a) * .84); } const g = new T.ExtrudeGeometry(s, { depth: .1, bevelEnabled: false }); return g; })();
+	function mouseModel() { // a tin mouse with a key in its back that turns while it runs
+		const g = new T.Group(), tin = flat('#adb5bd'), dark = flat('#6c757d'), pink = flat('#ffa8c5'), body = new T.Group(); body.add(mesh(ball, tin, 0, 0, .03, .19, .17, .25), mesh(ball, tin, 0, -.02, -.17, .11, .1, .11), mesh(ball, pink, 0, -.02, -.28, .03, .03, .03));
+		for (const s of [-1, 1]) body.add(mesh(ball, tin, s * .12, .15, -.08, .085, .085, .03), mesh(ball, pink, s * .12, .15, -.1, .055, .055, .02), mesh(ball, mBlack, s * .06, .04, -.25, .022, .026, .02), mesh(cyl, dark, s * .15, -.15, .12, .07, .05, .07), mesh(cyl, dark, s * .13, -.15, -.12, .06, .05, .06)); for (const w of body.children.slice(-2).concat(body.children.slice(-7, -5))) w.rotation.z = Math.PI / 2;
+		const tail = mesh(cyl, pink, 0, .02, .36, .014, .22, .014); tail.rotation.x = 1.2; const key = new T.Group(); key.add(mesh(cyl, flat('#ffc53d'), 0, .08, 0, .02, .16, .02), mesh(ball, flat('#ffc53d'), -.06, .19, 0, .065, .05, .02), mesh(ball, flat('#ffc53d'), .06, .19, 0, .065, .05, .02)); key.position.set(0, .14, .08); body.add(tail, key); g.add(body); return { g, key, body };
+	}
+	function watcherModel() { // one big eye on a purple stand
+		const g = new T.Group(), body = new T.Group(), m = flat('#7950f2'), eye = basic({ color: '#e5dbff' }), pupil = flat('#20242f'), lamp = basic({ color: '#b197fc' }); body.add(mesh(cyl, flat('#4a3a8c'), 0, .08, 0, .36, .16, .36), mesh(bodyGeo, m, 0, .68, 0, 1.05, 1.3, 1.1), mesh(ball, mWhite, 0, 1, -.27, .25, .25, .13), mesh(ball, lamp, 0, 1, -.36, .15, .15, .07), mesh(ball, pupil, 0, 1, -.41, .075, .075, .04));
+		const lid = mesh(ball, m, 0, 1.02, -.27, .27, .27, .17), cross = new T.Group(); cross.add(...[.8, -.8].map(a => { const q = mesh(cube, pupil, 0, 0, 0, .07, .4, .05); q.rotation.z = a; return q; })); cross.position.set(0, 1, -.44); lid.visible = cross.visible = false; body.add(lid, cross, mesh(cyl, mGrey, 0, 1.28, 0, .02, .2, .02), mesh(ball, lamp, 0, 1.4, 0, .07)); g.add(body);
+		const lm = basic({ map: laneTex.clone(), color: '#9775fa', transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), air = basic({ color: '#9775fa', transparent: true, opacity: .1, depthWrite: false, side: T.DoubleSide }), lane = new T.Group(), floor = mesh(plane, lm), box = mesh(cube, air); lm.map.needsUpdate = true; floor.rotation.x = -Math.PI / 2; floor.renderOrder = 1; box.renderOrder = 4; lane.add(floor, box); return { g, body, lamp, lid, cross, pupil, lane, floor, box, lm, air, eye };
+	}
 	function bombModel() { // a black ball with the time round its middle and a burning fuse
 		const g = new T.Group(), iron = flat('#2b303c'), rim = flat('#e03131'); g.add(mesh(ball, iron, 0, 0, 0, .4), mesh(band, mClock, 0, 0, 0, .415, .2, .415)); g.children[1].rotation.y = -Math.PI / 4; // a whole time faces whoever carries it, and what they carry turns with them in quarters
 		for (const s of [-1, 1]) g.add(mesh(cyl, rim, 0, s * .115, 0, .412, .03, .412)); const cap = new T.Group(); cap.add(mesh(cyl, mGrey, 0, .4, 0, .11, .1, .11), mesh(cyl, flat('#c9a36a'), .03, .5, 0, .022, .16, .022)); cap.children[1].rotation.z = -.35; cap.rotation.z = -.25; g.add(cap);
@@ -280,8 +293,8 @@ window.View = function (canvas) {
 		while (temp.length) { const m = temp.pop(); m.dispose(); mats.splice(mats.indexOf(m), 1); }
 		const mark = mats.length; S = sim; scene = new T.Scene(); scene.matrixWorldAutoUpdate = false; scene.add(sun, key, key.target); first = [];
 		const see = t => t === AIR || t === GLASS || t === WATER, light = bake(S), own = m => { m.userData.own = true; scene.add(m); return m; };
-		const edge = f => f[0] === 0 || f[2] === 0 || f[0] === S.W - 1 || f[2] === S.D - 1 || f[1] === S.H - 1, dark = faces(S, q => q === DARK, see); // the outer walls and ceiling are painted like the sky in the 2D game
-		const parts = [[faces(S, q => q === WHITE, see), mTile], [dark.filter(f => !edge(f)), mSlate], [dark.filter(edge), mSky]].map(([f, m]) => [blocks(f, light, 2), m]);
+		const edge = f => f[0] === 0 || f[2] === 0 || f[0] === S.W - 1 || f[2] === S.D - 1 || f[1] === S.H - 1, holes = faces(S, q => q === HOLE, see), dark = [...faces(S, q => q === DARK, see), ...holes.filter(f => f[3][1])]; // the outer walls and ceiling are painted like the sky in the 2D game
+		const parts = [[faces(S, q => q === WHITE, see), mTile], [dark.filter(f => !edge(f)), mSlate], [dark.filter(edge), mSky], [holes.filter(f => !f[3][1]), mHole]].map(([f, m]) => [blocks(f, light, 2), m]);
 		const all = []; for (const [p] of parts) for (let i = 1; i < p.raw.length; i += 2) all.push(p.raw[i]); all.sort((a, b) => a - b);
 		const top = all[Math.floor(all.length * .93)] || 1;
 		for (const [p, m] of parts) { const col = []; for (let i = 0; i < p.raw.length; i += 2) { const a = Math.pow(p.raw[i], 1.25), l = Math.min(1.25, p.raw[i + 1] / top); col.push(a * .56 + l * .56, a * .58 + l * .52, a * .66 + l * .43); } if (p.pos.length) own(new T.Mesh(geo(p.pos, p.uv, col), m)); }
@@ -297,18 +310,24 @@ window.View = function (canvas) {
 			const flip = new T.Matrix4().set(1 - 2 * x * x, -2 * x * y, -2 * x * z, d * x, -2 * x * y, 1 - 2 * y * y, -2 * y * z, d * y, -2 * x * z, -2 * y * z, 1 - 2 * z * z, d * z, 0, 0, 0, 1);
 			return { P, at, flip, shape: plane, hw: P.hw, hh: P.hh, linked: true, mirror: true };
 		});
-		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [] };
+		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [], watchers: [], fans: [], tubes: [], foam: null };
 		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
 		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); q.loose = loose(p.who == null ? SKIN[0] : SKIN[p.who + 1]); q.grow = 1; items.bots.push(q); }
 		items.bear = bearModel(); items.bear.g.visible = false; scene.add(items.bear.g);
 		if (S.bomb) { items.fire = mesh(shell, fire(0)); items.shock = mesh(shell, fire(1, true)); for (const q of [items.shock, items.fire]) { q.visible = false; q.renderOrder = 7; scene.add(q); } items.puffs = Array.from({ length: 6 }, () => { const q = mesh(shell, fire(0)); q.visible = false; q.renderOrder = 7; scene.add(q); return { q, at: 0 }; }); }
-		for (const b of S.boxes) { if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
+		for (const b of S.boxes) { if (b.mouse) { const { g, key, body } = mouseModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, key, body }); continue; } if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
 		for (const g of S.gates) {
 			const size = V.sub(g.b, g.a), long = g.axis === 1 ? 0 : 1, m = basic({ map: barTex.clone(), color: CH[g.ch[0]], transparent: true }); m.map.repeat.set(1, size[long] * 2.5); m.map.needsUpdate = true; if (g.axis === 1) m.map.rotation = Math.PI / 2;
 			const q = mesh(cube, m); q.renderOrder = 2; scene.add(q); items.gates.push({ q, size, long });
 		}
-		for (const b of S.buttons) { const m = toon({ color: CH[b.ch] }), g = new T.Group(); g.add(mesh(cyl, mGrey, 0, .025, 0, .68, .05, .68)); const top = mesh(cyl, m, 0, .11, 0, .54, .14, .54); g.add(top); g.position.set(...b.p); scene.add(g); items.buttons.push({ top, m }); }
+		for (const b of S.buttons) { const m = toon({ color: CH[b.ch] }), g = new T.Group(); g.add(mesh(cyl, mGrey, 0, .025, 0, .68, .05, .68)); const top = mesh(cyl, m, 0, .11, 0, .54, .14, .54); g.add(top); g.position.set(...b.p); scene.add(g); const q = { top, m }; items.buttons.push(q);
+			if (b.ch === 'moon') { const c = mesh(crescent, mWhite, .04, .185, 0, .3, .3, .1); c.rotation.x = -Math.PI / 2; g.add(c); q.sign = c; }
+			if (b.clock) { q.hand = new T.Group(); if (!q.sign) q.hand.add(mesh(cyl, mWhite, 0, 0, 0, .4, .03, .4)); q.hand.add(mesh(cube, mBlack, 0, .02, -.15, .06, .03, .3)); q.hand.position.y = .2; g.add(q.hand); q.dots = Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2, d = mesh(ball, q.glow = q.glow || basic({ color: CH[b.ch] }), Math.sin(a) * .8, .05, -Math.cos(a) * .8, .07); g.add(d); return d; }); } // twelve lights round it go out one by one
+		}
+		for (const w of S.watchers) { const q = watcherModel(); q.g.position.set(...w.p); q.g.quaternion.setFromAxisAngle(UP, Math.atan2(-w.d[0], -w.d[2])); scene.add(q.g, q.lane); q.lane.quaternion.copy(q.g.quaternion); items.watchers.push(q); }
+		for (const e of S.R.vents) { const g = new T.Group(), fan = new T.Group(); g.add(mesh(cyl, mDark, 0, .05, 0, .5, .1, .5), mesh(cyl, flat('#22b8cf'), 0, .08, 0, .46, .1, .46), mesh(cyl, mDark, 0, .1, 0, .38, .08, .38)); for (let i = 0; i < 4; i++) { const f = mesh(cube, mGrey, 0, .15, 0, .7, .02, .12); f.rotation.y = i * Math.PI / 4; fan.add(f); } g.add(fan); g.quaternion.setFromUnitVectors(UP, v3.set(...e.dir)); g.position.set(...V.add(V.add(e.cell, [.5, .5, .5]), V.mul(e.dir, .5))); scene.add(g); items.fans.push(fan); }
+		if (S.R.vents.length) { const tube = basic({ color: '#66d9e8', transparent: true, opacity: .13, depthWrite: false, side: T.DoubleSide }), skin = basic({ color: '#d5f8ff', transparent: true, opacity: .55, depthWrite: false }); for (let i = 0; i < 10; i++) { const q = new T.Mesh(beamGeo, tube); q.renderOrder = 4; q.visible = false; scene.add(q); items.tubes.push(q); } items.foam = new T.InstancedMesh(ball, skin, 240); items.foam.frustumCulled = false; items.foam.renderOrder = 4; items.foam.count = 0; scene.add(items.foam); }
 		for (const q of S.R.pads) { const g = new T.Group(), m = flat('#f06595'); g.add(mesh(cyl, mDark, 0, .02, 0, .85, .04, .85)); const top = new T.Group(); top.add(mesh(cyl, m, 0, .1, 0, .72, .1, .72), mesh(cyl, flat('#ffdeeb'), 0, .155, 0, .42, .02, .42)); g.add(top); g.position.set(...q.p); scene.add(g); items.pads.push({ top }); }
 		for (const e of S.R.exits) {
 			const c = EXIT[e.who == null ? 0 : e.who + 1], g = new T.Group(); g.add(mesh(cyl, flat(c), 0, .03, 0, .8, .06, .8), mesh(cyl, mWhite, 0, .035, 0, .62, .07, .62));
@@ -345,6 +364,8 @@ window.View = function (canvas) {
 			if (!e.ok) burst(from, 9, ['#aab3c5', '#6a7594'], 2.4, 1, .8, .45);
 		}
 		if (e.t === 'zap') { burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b', '#ff6b6b'], 6, 2, 1.2, .5); fling(items.bots[e.i].loose, e); }
+		if (e.t === 'stare') { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1.6; q.m.color.set('#ff4d4d'); q.q.position.set(...e.from); q.q.lookAt(...e.to); q.len = V.len(V.sub(e.to, e.from)); }
+		if (e.t === 'bonk') burst(e.p, 34, ['#ffe066', '#b197fc', '#ffffff'], 3.4, 2.5, 1.2, .9); if (e.t === 'dazzle') burst(e.p, 18, ['#ffe066', '#ffffff'], 2.4, .5, .9, .5); if (e.t === 'plop') burst(e.p, 14, ['#d5f8ff', '#66d9e8'], 2, .5, .9, .5); if (e.t === 'moon') for (let i = 0; i < 40; i++) burst([Math.random() * S.W, 1 + Math.random() * (S.H - 2), Math.random() * S.D], 1, ['#fff3bf', '#ffffff'], .6, .4, .7, 1.4);
 		if (e.t === 'whole') { burst(V.add(e.p, [0, .8, 0]), 26, ['#ffe066', '#ffffff', '#74c0fc'], 2.6, 1.5, .9, .6); items.bots[e.i].grow = .05; }
 		if (e.t === 'open') burst(V.add(e.p, V.mul(e.n, .1)), 26, [COL[e.k], '#ffffff'], 3.4, 0, .9, .5);
 		if (e.t === 'pass') { burst(e.p, 12, [COL[e.b]], 2.6, 0, .8, .5); }
@@ -360,6 +381,12 @@ window.View = function (canvas) {
 		if (e.t === 'win') for (const p of S.players) burst(V.add(p.p, [0, 1, 0]), 110, PARTY, 5, 5, 1.7, 2.2);
 	}
 
+	function foam(time) { // the bubbles, each at its own place in the stream
+		let n = 0; items.tubes.forEach((q, i) => { const s = S.streams[i]; q.visible = !!s; if (!s) return; q.position.set(...s.a); q.lookAt(...s.b); const w = .86 + .03 * Math.sin(time * 5 + i); q.scale.set(w, w, s.l); });
+		let along = 0; for (const s of S.streams) { const r = V.norm(V.cross(s.d, Math.abs(s.d[1]) > .7 ? [1, 0, 0] : [0, 1, 0])), u = V.cross(s.d, r), many = Math.min(60, Math.ceil(s.l * 5)); for (let i = 0; i < many && n < 240; i++) { const h = (i * .618034 + along) % 1, k = (i / many + time * PB.FLOAT / s.l * (.8 + h * .4)) % 1, a = h * 40 + time * (.6 + h), w = .2 + .6 * ((i * .7548) % 1), z = .035 + .06 * ((i * .5698) % 1), p = V.add(V.add(s.a, V.mul(s.d, k * s.l)), V.add(V.mul(r, Math.cos(a) * w), V.mul(u, Math.sin(a) * w))); m4.compose(FLAT.x.set(...p), q4.identity(), FLAT.y.setScalar(z * Math.min(1, k * 12, (1 - k) * 12))); items.foam.setMatrixAt(n++, m4); } along += .31; }
+		items.foam.count = n; items.foam.instanceMatrix.needsUpdate = true;
+	}
+
 	/* ---------- each frame ---------- */
 	const m4 = new T.Matrix4(), q4 = new T.Quaternion(), v3 = new T.Vector3(), one = new T.Vector3(1, 1, 1), tint = new T.Color();
 	const throughMatrix = (A, B, out) => { const q = S.turn(A, B), off = V.sub(B.c, V.qrot(q, A.c)); return out.compose(v3.set(...off), q4.set(...q), one); };
@@ -373,7 +400,7 @@ window.View = function (canvas) {
 			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
 		}
 		S.players.forEach((p, i) => { const q = items.bots[i]; pose(q, p, dt); q.g.visible = !p.out; q.grow = Math.min(1, q.grow + dt * 4); q.g.scale.setScalar(q.grow < 1 ? q.grow * (1.7 - .7 * q.grow) : 1); for (const o of q.loose) if (o.t < 7.1) tumble(o, dt); }); poseBear(S.bear, time);
-		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); });
+		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); if (b.mouse) { q.key.rotation.y = b.held ? 0 : time * 7; q.body.position.y = b.ground ? Math.abs(Math.sin(b.walk * 14)) * .025 : 0; } });
 		if (S.bomb) {
 			const B = S.bomb, q = items.boxes[S.boxes.indexOf(B.box)], hurry = B.on && B.left < 10; clock(minutes(B.left), B.on); q.spark.visible = B.on; q.spark.scale.setScalar(.05 + .03 * Math.abs(Math.sin(time * 31))); const s = B.on && !S.winT ? 1 + (hurry ? .07 : .025) * Math.max(0, Math.sin(time * (hurry ? 12.6 : 6.3))) : 1; q.g.scale.setScalar(s);
 			if (B.on && !S.winT && !S.blown) sparks(V.add(B.box.p, V.qrot(V.qaxis(0, 1, 0, B.box.yaw), [.2, .56, 0])));
@@ -382,6 +409,12 @@ window.View = function (canvas) {
 		}
 		S.gates.forEach((g, i) => { const { q, size, long } = items.gates[i], left = Math.max(.001, 1 - g.open), s = size.slice(), c = V.mul(V.add(g.a, g.b), .5); s[long] *= left; c[long] = g.a[long] + s[long] / 2; if (g.axis === 1) c[1] -= .01; q.visible = g.open < .99; q.position.set(...c); q.scale.set(...s); });
 		S.buttons.forEach((b, i) => { const q = items.buttons[i]; q.top.position.y += ((b.down ? .055 : .11) - q.top.position.y) * Math.min(1, dt * 20); q.m.emissive.set(b.down ? CH[b.ch] : '#000'); q.m.emissiveIntensity = .5; });
+		S.buttons.forEach((b, i) => { const q = items.buttons[i], k = b.down ? 1 : b.left / (b.clock || 1); if (!q.hand) return; q.hand.position.y = q.top.position.y + .085; q.hand.rotation.y = k * Math.PI * 2; q.dots.forEach((d, n) => { const on = n < Math.ceil(k * 12); d.scale.setScalar(on ? b.left < 1.5 && !b.down && time * 5 % 1 < .5 ? .1 : .08 : .035); }); });
+		S.buttons.forEach((b, i) => { const q = items.buttons[i]; if (q.sign) q.sign.position.y = q.top.position.y + .075; });
+		items.fans.forEach(f => { f.rotation.y = time * 9; }); if (items.foam) foam(time);
+		S.watchers.forEach((w, i) => { const q = items.watchers[i], c = w.out ? '#5c6887' : w.blind ? '#ffe066' : w.who ? '#ff4d4d' : '#b197fc', tip = Math.min(1, w.out * 3); q.lamp.color.set(c); q.lid.visible = w.blind && !w.out; q.cross.visible = w.out > 0; q.body.rotation.x = w.out ? -1.5 * tip * tip : w.blind ? .12 * Math.sin(time * 13) : 0; q.body.position.y = w.out ? .3 * tip : 0; const off = w.out > 0 || w.blind; q.lane.visible = !off; if (off) return;
+			const l = S.cast(w.eye, w.d, 60, S.opaque).t - .3, mid = V.add(w.p, V.mul(w.d, l / 2 + .3)); q.lane.position.set(...mid); q.floor.scale.set(PB.LANE * 2, l, 1); q.floor.position.y = .025; q.box.scale.set(PB.LANE * 2, 2, l); q.box.position.y = 1; q.lm.map.repeat.set(2, l / 1.5); q.lm.map.offset.y = -time * (w.who ? 3 : .8); const hot = w.who ? '#ff4d4d' : '#9775fa'; q.lm.color.set(hot); q.air.color.set(hot); });
+		if (S.on.moon && Math.random() < dt * 40 && live.length < 200) { const p = [Math.random() * S.W, 1 + Math.random() * (S.H - 2), Math.random() * S.D]; if (S.cell(...p.map(Math.floor)) === AIR) live.push({ p, v: [Math.random() * .3 - .15, .3, Math.random() * .3 - .15], c: Math.random() < .5 ? '#fff3bf' : '#ffffff', r: 0, w: 1, t: 0, life: 2.4, size: .55, g: -.05 }); }
 		S.R.pads.forEach((p, i) => { const t = p.t || 0; items.pads[i].top.position.y = Math.sin(t * 12) * t * .12; });
 		items.exits.forEach((e, i) => { const x = S.R.exits[i], on = S.players.some(p => p.done && (e.who == null || p.who === e.who || p.who == null)); e.m.uniforms.time.value = time; e.m.uniforms.on.value += ((on ? 1.6 : 0) - e.m.uniforms.on.value) * Math.min(1, dt * 8); e.st.rotation.y = time * (on ? 5 : 1.4); e.st.position.y = 2.2 + Math.sin(time * 2 + x.p[0]) * .07; });
 		items.stars.forEach((s, i) => { s.visible = !S.stars[i].got; s.rotation.y = time * 2 + i; s.position.y = S.stars[i].p[1] + Math.sin(time * 2.4 + i) * .08; });
@@ -393,7 +426,7 @@ window.View = function (canvas) {
 		[...S.players, ...S.boxes, ...S.bear && S.bear.climb < .5 && S.bear.swim < .5 ? [S.bear] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || b.out || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.bear ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
 		items.pings.forEach((g, i) => { const p = S.pings.find(q => q.i === i); g.visible = !!p; if (p) { g.position.set(...p.p); g.userData.size = 1 + .25 * Math.sin(time * 9); } });
 		for (const q of items.tracers) { q.t = Math.max(0, q.t - dt * 6); q.q.visible = q.t > 0; q.m.opacity = q.t; q.q.scale.set(.03 * q.t + .005, .03 * q.t + .005, q.len || 1); }
-		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= 9 * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
+		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= (b.g == null ? 9 : b.g) * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
 		bits.count = live.length; live.forEach((b, i) => { q4.setFromAxisAngle(v3.set(.6, .5, .62).normalize(), b.r); const s = b.size * Math.min(1, (b.life - b.t) * 4); m4.compose(FLAT.x.set(...b.p), q4, FLAT.y.set(s, s, s)); bits.setMatrixAt(i, m4); bits.setColorAt(i, tint.set(b.c)); }); bits.instanceMatrix.needsUpdate = true; if (bits.instanceColor) bits.instanceColor.needsUpdate = true;
 		scene.updateMatrixWorld(true);
 		// Halfway through a portal, a body shows on both sides: a twin stands at the other end.

@@ -48,6 +48,12 @@ function play(e) {
 	if (t === 'zap') { // a bang, then gears tinkling on the floor and one spring that won't stop
 		boom(.17, .8); beep(1400, 90, .22, 'sawtooth', .08); for (let i = 0; i < 13; i++) { const f = 900 + Math.random() * 2600; beep(f, f * .985, .05 + Math.random() * .16, 'triangle', .07 * (1 - i / 20), .32 + i * .1 + Math.random() * .09); } boing(.5, .1); boing(1.15, .05);
 	}
+	if (t === 'tock') { beep(1250, 1100, .03, 'square', .05); if (e.left <= 2) beep(1250, 1100, .03, 'square', .05, .5); if (!e.left) beep(520, 260, .16, 'triangle', .1); }
+	if (t === 'ride') for (let i = 0; i < 5; i++) beep(300 + i * 90 + Math.random() * 60, 620 + i * 110, .07, 'sine', .06, i * .05); if (t === 'plop') { beep(700, 180, .12, 'sine', .11); beep(420, 900, .06, 'sine', .06, .08); }
+	if (t === 'moon') [392, 523, 659, 880].forEach((f, i) => beep(f, f * 1.01, .5, 'sine', .07, i * .09)); if (t === 'earth') [659, 440, 294].forEach((f, i) => beep(f, f * .9, .16, 'triangle', .08, i * .07));
+	if (t === 'squeak') { beep(2100, 2900, .05, 'sine', .035); beep(2500, 1900, .06, 'sine', .035, .07); }
+	if (t === 'spot') { beep(520, 1040, .1, 'square', .06); beep(1040, 1560, .16, 'square', .05, .1); } if (t === 'stare') beep(2400, 200, .22, 'sawtooth', .1); if (t === 'dazzle') { beep(900, 300, .3, 'triangle', .09); beep(1200, 500, .3, 'sine', .06, .05); }
+	if (t === 'bonk') { beep(210, 130, .18, 'triangle', .2); beep(840, 560, .5, 'sine', .08, .05); beep(620, 90, .5, 'sawtooth', .05, .2); }
 	if (t === 'whole') { for (let i = 0; i < 6; i++) beep(240 + i * 70, 200 + i * 70, .035, 'square', .05, i * .055); beep(880, 880, .22, 'triangle', .1, .36); }
 	if (t === 'paw') beep(95, 55, .09, 'sine', .22 * e.near);
 	if (t === 'growl') { beep(110, 70, .45, 'sawtooth', .07); beep(140, 85, .4, 'triangle', .1, .05); }

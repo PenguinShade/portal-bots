@@ -27,7 +27,7 @@
 	#talk { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: .6em; width: max-content; max-width: min(620px, calc(100vw - 340px)); font: 600 clamp(14px, 2.1vh, 22px)/1.3 system-ui, sans-serif; background: #10141fe0; border-radius: 16px; padding: .45em .9em .45em .5em; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; pointer-events: none; z-index: 6; }
 	#talk.on { opacity: 1; visibility: visible; }
 	#talk svg { width: 2.5em; height: 2.5em; flex: none; } #talk .mouth { transform-box: fill-box; transform-origin: center; } #talk.on .mouth { animation: mouth .34s infinite alternate; } @keyframes mouth { 0% { transform: scaleY(.45); } 55% { transform: scaleY(1.5); } 100% { transform: scale(.7, .9); } }
-	.hud .tip { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); font: 700 clamp(15px, 2.3vh, 24px)/1.3 system-ui, sans-serif; background: #10141fe0; border-radius: 14px; padding: .4em .8em; width: max-content; max-width: 94%; text-align: center; opacity: 0; transition: opacity .15s; } .hud .tip.on { opacity: 1; } .hud .tip b { color: var(--sun); }
+	.hud .tip { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); font: 700 clamp(15px, 2.3vh, 24px)/1.3 system-ui, sans-serif; background: #10141fe0; border-radius: 14px; padding: .4em .8em; width: max-content; max-width: 94%; text-align: center; opacity: 0; transition: opacity .15s; } .hud .tip.on { opacity: 1; } .hud .tip b { color: var(--sun); } .hud .tip.new { max-width: min(94%, 600px); font-weight: 600; line-height: 1.4; } body.touch .hud .tip.new { max-width: min(94%, 330px); }
 	.hud .near { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; opacity: 0; filter: drop-shadow(0 0 5px #ff3b30) drop-shadow(0 0 2px #ff3b30); }
 	.hud .near.on { opacity: 1; }
 	#seam { position: fixed; background: #10141f; display: none; }
@@ -38,6 +38,7 @@
 	#hint { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); width: min(720px, 86vw); text-align: center; font: 600 clamp(13px, 2vh, 18px)/1.4 system-ui, sans-serif; background: #10141fc4; border-radius: 12px; padding: 9px 16px; display: none; pointer-events: none; }
 	.panel { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: safe center; gap: min(2.4vh, 20px); padding: 2vh 20px; background: linear-gradient(#10141f99, #10141fcc); overflow: auto; touch-action: pan-y; }
 	.panel.on { display: flex; }
+	#rtitle { text-align: center; }
 	h1 { margin: 0; font-size: clamp(38px, 9vh, 84px); line-height: 1; color: var(--sun); letter-spacing: -.02em; text-shadow: 0 5px 0 #10141f, 0 0 40px #10141f; }
 	h1 span { display: inline-block; font-size: .5em; color: var(--ink); background: var(--sun); border-radius: .28em; padding: .08em .3em .12em; vertical-align: .32em; margin-left: .18em; text-shadow: none; letter-spacing: 0; }
 	h2 { margin: 0; font-size: clamp(28px, 6vh, 52px); color: var(--sun); }
@@ -48,7 +49,7 @@
 	.card b { display: block; font-size: clamp(22px, 4vh, 34px); }
 	.card small { display: block; color: var(--soft); font-size: clamp(12px, 1.9vh, 16px); margin: 2px 0 12px; }
 	.rooms { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
-	.rooms i { font: 700 15px system-ui, sans-serif; height: 32px; line-height: 28px; border-radius: 9px; border: 2px solid var(--line); background: var(--ink); color: #cdd6e6; }
+	.rooms i, .rooms em { font: 700 15px system-ui, sans-serif; height: 32px; line-height: 28px; border-radius: 9px; border: 2px solid var(--line); background: var(--ink); color: #cdd6e6; }
 	.rooms i.done { border-color: #51cf66; }
 	.rooms i.pick { background: #8a7a3a; color: var(--ink); }
 	.card.sel .rooms i.pick { background: var(--sun); }
@@ -105,7 +106,7 @@
 	body.touch .cards { gap: 14px; flex-wrap: nowrap; width: 100%; }
 	body.touch .card { flex: 1 1 0; min-width: 0; max-width: 460px; padding: 12px 10px; }
 	body.touch .rooms { gap: 4px; }
-	body.touch .rooms i { height: 40px; line-height: 36px; }
+	body.touch .rooms i, body.touch .rooms em { height: 40px; line-height: 36px; } .rooms em { grid-column: span 2; color: var(--sun); }
 	body.touch .list { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 	body.touch .row { min-height: 44px; align-items: center; font-size: 15px; gap: 8px; }
 	body.touch .row.sel { border-color: transparent; background: #283248e8; }
@@ -114,8 +115,8 @@
 	body.touch #pause .keys, body.touch #rkeys { display: none; }
 	body.touch #menu { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 	body.touch .choice.sel { box-shadow: none; }
-	@media (orientation: portrait) { body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch #menu { padding-top: calc(66px + env(safe-area-inset-top)); } body.touch .cards { flex-direction: column; align-items: center; } body.touch .card { width: 100%; flex: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card small { margin-bottom: 8px; } body.touch .list { grid-template-columns: 1fr; } }
-	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 260px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg { height: 38px; margin-bottom: 2px; } body.touch #expert { padding-block: 4px; text-align: left; } #expert span { display: block; } body.touch .card b { font-size: 20px; } body.touch .card small { margin-bottom: 8px; } }
+	@media (orientation: portrait) { body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch #menu { padding-top: calc(66px + env(safe-area-inset-top)); } body.touch .cards { flex-direction: column; align-items: center; } body.touch .card { width: 100%; flex: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } .rooms em { grid-column: auto; font-size: 13px; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card small { margin-bottom: 8px; } body.touch .list { grid-template-columns: 1fr; } }
+	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 350px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg { height: 38px; margin-bottom: 2px; } body.touch #expert { padding-block: 4px; text-align: left; } #expert span { display: block; } body.touch .card b { font-size: 20px; } body.touch .card small { margin-bottom: 8px; } }
 	#sorry { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 9; }
 </style>
 </head>

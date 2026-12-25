@@ -2,11 +2,13 @@
 // Units are metres. Rooms are built from 1 m blocks. y is up. A robot looks along -z when its yaw is 0.
 (function (root) {
 'use strict';
-const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5, MIRROR = 6; // WHITE takes portals; light and shots go through GLASS
+const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5, MIRROR = 6, HOLE = 7; // WHITE takes portals; light and shots go through GLASS. HOLE is a wall with a little arch that only the mouse fits through
 const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60, SPEED = 1.4; // SPEED is the bear's: a quarter of a robot's
 const PW = .6, PH = 1; // half width and half height of a portal
 const BODY = [.35, .8, .35], LOW = [.35, .45, .35], EYE_LOW = .3, SLOW = .5; // standing, and crouching: just under a block tall, at half speed
 const BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
+const MOON = .3, FLOAT = 3.4, WIDE = 1.2; // how heavy things are while the moon button is on; how fast a bubble stream carries, and how far from its middle
+const MOUSE = [.24, .22, .24], TROT = 1.8, SEEN = .5, LANE = 1.5; // the wind-up mouse and its speed; how long a watcher looks before it zaps you, and half the width of what it sees
 const EPS = 1e-4;
 
 /* ---------- small vector and quaternion helpers ---------- */
@@ -46,7 +48,7 @@ function qease(q, k) { // k of the way from q to no turn at all
 // A room's build(b) gets these helpers. Cells are whole numbers; "at" positions are the middle of a cell's floor.
 function builder(size, shell) {
 	const [W, H, D] = size, grid = new Uint8Array(W * H * D);
-	const r = { W, H, D, grid, starts: [], exits: [], boxes: [], buttons: [], gates: [], pads: [], emitters: [], receivers: [], stars: [], marks: [] };
+	const r = { W, H, D, grid, starts: [], exits: [], boxes: [], buttons: [], gates: [], pads: [], emitters: [], receivers: [], stars: [], marks: [], vents: [], mice: [], watchers: [] };
 	const at = (x, y, z) => [x + .5, y, z + .5];
 	const b = {
 		room: r,
@@ -55,7 +57,10 @@ function builder(size, shell) {
 		exit(x, y, z, who) { r.exits.push({ p: at(x, y, z), who: who == null ? null : who }); return b; },
 		box(x, y, z) { r.boxes.push(at(x, y, z)); return b; },
 		bomb(x, y, z, s, by) { r.bomb = { i: r.boxes.length, s, by: by || 'start' }; return b.box(x, y, z); }, // goes off s seconds after it starts. It starts by itself, or by: 'grab' when it is first picked up, or a channel when that comes on
-		button(x, y, z, ch) { r.buttons.push({ p: at(x, y, z), ch }); return b; },
+		button(x, y, z, ch, clock) { r.buttons.push({ p: at(x, y, z), ch, clock: clock || 0 }); return b; }, // clock: it stays down this many seconds after everything has left it. The channel 'moon' makes everything light
+		vent(x, y, z, dir) { r.vents.push({ cell: [x, y, z], dir }); b.fill(x, y, z, x, y, z, DARK); return b; }, // blows a bubble stream
+		mouse(x, y, z, yaw) { r.mice.push({ p: at(x, y, z), way: Math.round(yaw / 90) }); return b; },
+		watcher(x, y, z, dir) { r.watchers.push({ p: at(x, y, z), d: dir }); return b; },
 		gate(x0, y0, z0, x1, y1, z1, ch, axis, inv) { r.gates.push({ a: [x0, y0, z0], b: [x1 + 1, y1 + 1, z1 + 1], ch: [].concat(ch), axis, inv: !!inv }); return b; },
 		pad(x, y, z, v) { r.pads.push({ p: at(x, y, z), v }); return b; },
 		emitter(x, y, z, dir) { r.emitters.push({ cell: [x, y, z], dir }); b.fill(x, y, z, x, y, z, DARK); return b; },
@@ -79,8 +84,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	const S = { R, def, W, H, D, grid, portals: {}, players: [], boxes: [], gates: [], buttons: [], receivers: [], beams: [], stars: [], events: [], on: {}, time: 0, shots: 0, got: 0, winT: 0, pings: [] };
 	const ev = (t, o) => S.events.push(Object.assign({ t }, o));
 	const cell = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? DARK : grid[x + W * (y + H * z)];
-	const hard = t => t === WHITE || t === DARK || t === GLASS || t === LAMP || t === MIRROR;
-	const opaque = t => t === WHITE || t === DARK || t === LAMP || t === WATER || t === MIRROR;
+	const hard = t => t === WHITE || t === DARK || t === GLASS || t === LAMP || t === MIRROR || t === HOLE;
+	const opaque = t => t === WHITE || t === DARK || t === LAMP || t === WATER || t === MIRROR || t === HOLE;
 	S.cell = cell;
 
 	for (let i = 0; i < count; i++) {
@@ -88,6 +93,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0, out: 0 });
 	}
 	S.boxes = R.boxes.map((p, i) => ({ i, p: add(p, [0, BOX[1], 0]), v: [0, 0, 0], h: BOX, home: add(p, [0, BOX[1], 0]), held: null, yaw: 0, ground: false, pop: 0 }));
+	for (const m of R.mice) { const p = add(m.p, [0, MOUSE[1], 0]); S.boxes.push({ i: S.boxes.length, mouse: true, way: m.way, first: m.way, p, v: [0, 0, 0], h: MOUSE, home: p.slice(), held: null, yaw: m.way * Math.PI / 2, ground: false, pop: 0, walk: 0 }); } // way: quarter turns, 0 is along -z
+	S.watchers = R.watchers.map(w => ({ p: w.p, d: w.d, a: add(w.p, [-.36, 0, -.36]), b: add(w.p, [.36, 1.35, .36]), eye: add(w.p, [0, 1, 0]), out: 0, blind: false, sees: 0, look: 0, who: null }));
 	S.bomb = R.bomb ? { box: S.boxes[R.bomb.i], by: R.bomb.by, all: R.bomb.s, left: R.bomb.s, on: false } : null; S.blown = 0; // blown: seconds since it went off
 	if (S.bomb) Object.assign(S.bomb.box, { bomb: true, fixed: S.bomb.by !== 'grab' });
 	S.gates = R.gates.map(g => {
@@ -95,7 +102,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		if (axis === 1) a[1] = bb[1] - .3; else { a[axis] = mid - .15; bb[axis] = mid + .15; } // a trapdoor lies level with the floor around it
 		return { a, b: bb, axis, ch: g.ch, inv: g.inv, open: g.inv ? 1 : 0, want: g.inv };
 	});
-	S.buttons = R.buttons.map(q => ({ p: q.p, ch: q.ch, down: false }));
+	S.buttons = R.buttons.map(q => ({ p: q.p, ch: q.ch, down: false, clock: q.clock, left: 0 }));
 	S.receivers = R.receivers.map(q => ({ cell: q.cell, n: q.n, ch: q.ch, lit: false, c: add(add(q.cell, [.5, .5, .5]), mul(q.n, .5)) }));
 	S.stars = R.stars.map(p => ({ p, got: false }));
 	const shut = g => g.open < .6;
@@ -207,7 +214,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		const k = p.keys[n], a = S.aim(p), s = S.fits(p, k, a), hand = add(a.o, qrot(S.eyeState(p).q, [n ? .22 : -.22, -.2, -.5]));
 		p.last = k; p.flash = 1;
 		ev('shot', { from: hand, path: [...a.path.slice(0, -1), s ? s.c : a.hit.p], k, ok: !!s, i: p.i, hi: !n });
-		if (a.struck) { const q = a.struck; ev('zap', { p: q.p.slice(), i: q.i, by: p.i, d: a.out, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; return false; }
+		if (a.struck) { blowUp(a.struck, p.i, a.out); return false; }
 		if (!s) return false;
 		if (s.over) S.portals[s.over] = null;
 		S.portals[k] = { k, c: s.c, n: s.n, up: s.up, r: s.r, age: 0 }; S.shots++;
@@ -237,9 +244,9 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	function solids(b, pad) {
 		const lo = b.p.map((v, i) => v - b.h[i] - pad), hi = b.p.map((v, i) => v + b.h[i] + pad);
 		let out = [];
-		for (let x = Math.floor(lo[0]); x <= Math.floor(hi[0]); x++) for (let y = Math.floor(lo[1]); y <= Math.floor(hi[1]); y++) for (let z = Math.floor(lo[2]); z <= Math.floor(hi[2]); z++) if (hard(cell(x, y, z))) out.push({ a: [x, y, z], b: [x + 1, y + 1, z + 1] });
+		for (let x = Math.floor(lo[0]); x <= Math.floor(hi[0]); x++) for (let y = Math.floor(lo[1]); y <= Math.floor(hi[1]); y++) for (let z = Math.floor(lo[2]); z <= Math.floor(hi[2]); z++) if (hard(cell(x, y, z)) && !(b.mouse && cell(x, y, z) === HOLE)) out.push({ a: [x, y, z], b: [x + 1, y + 1, z + 1] });
 		for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (h.a.every((v, i) => v < hi[i]) && h.b.every((v, i) => v > lo[i])) out = carve(out, h); }
-		for (const g of S.gates) if (shut(g)) out.push(g);
+		for (const g of S.gates) if (shut(g)) out.push(g); for (const w of S.watchers) if (!w.out) out.push(w);
 		for (const q of S.boxes) if (q !== b && !q.held && q.pop <= 0 && b.hold !== q && !overlap(b, q)) out.push({ a: sub(q.p, q.h), b: add(q.p, q.h), box: q });
 		return out;
 	}
@@ -322,6 +329,41 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	}
 	const inWater = b => cell(Math.floor(b.p[0]), Math.floor(b.p[1] - b.h[1] + .3), Math.floor(b.p[2])) === WATER;
 
+	/* ---------- bubble streams ---------- */
+	const heavy = () => GRAV * (S.on.moon ? MOON : 1), stopsBubbles = t => opaque(t) || t === GLASS;
+	function streams() { // each stream as straight pieces, going on through linked portals
+		S.streams = [];
+		for (const e of R.vents) {
+			let o = add(add(e.cell, [.5, .5, .5]), mul(e.dir, .501)), d = e.dir;
+			for (let i = 0; i < 8; i++) {
+				const h = cast(o, d, 120, stopsBubbles); let next = null;
+				if (h.hit) for (const k in S.portals) { const A = S.portals[k], B = linked(k); if (!A || !B || dot(A.n, h.n) < .5) continue; const q = sub(h.p, A.c); if (Math.abs(dot(q, A.n)) < .05 && Math.abs(dot(q, A.r)) < PW && Math.abs(dot(q, A.up)) < PH) next = [A, B]; }
+				const b = next ? next[0].c : h.p, l = len(sub(b, o)); if (l > .01) S.streams.push({ a: o, b, d: norm(sub(b, o)), l, open: !!next });
+				if (!next) break; o = add(next[1].c, mul(next[1].n, .002)); d = next[1].n;
+			}
+		}
+	}
+	function ride(b, dt, wish) { // carried by a stream: along it, and gently to its middle. wish: the way a robot pushes, which can get it out at the side
+		b.free = Math.max(0, (b.free || 0) - dt); let best = null, br = WIDE; const was = b.riding; b.riding = false; if (b.free || len(b.v) > 13) return false;
+		for (const s of S.streams) { const t = dot(sub(b.p, s.a), s.d); if (t < -.3 || t > s.l + .5) continue; const off = sub(b.p, add(s.a, mul(s.d, t))), r = len(off); if (r < br) { br = r; best = { s, t, off }; } }
+		if (!best) return false; const { s, t, off } = best, left = s.open ? 9 : s.l - t - Math.abs(dot(b.h, s.d.map(Math.abs))) - .06, push = wish ? sub(wish, mul(s.d, dot(wish, s.d))) : [0, 0, 0], m = len(push);
+		const to = add(add(mul(s.d, left > .4 ? FLOAT : clamp(left * 7, -1, FLOAT)), mul(off, m > .1 ? -1.2 : -3.5)), mul(push, FLOAT)); b.v = add(b.v, mul(sub(to, b.v), Math.min(1, dt * 7))); b.riding = true; b.ground = false; if (!was) ev('ride', { p: b.p.slice(), i: b.player ? b.i : -1 }); return true;
+	}
+
+	/* ---------- watchers ---------- */
+	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && ![...S.boxes.filter(b => b.pop <= 0), ...whole().filter(q => q !== p)].some(q => rayBox(w.eye, d, sub(q.p, q.h), add(q.p, q.h), l) < l); };
+	S.inLane = (w, p) => { const d = sub(p.p, w.p), t = dot(d, w.d), side = dot(d, [w.d[2], 0, -w.d[0]]); return t > .2 && t < 40 && Math.abs(side) < LANE + p.h[0] * .5 && p.p[1] - p.h[1] - w.p[1] < 2 && p.p[1] + p.h[1] - w.p[1] > .1; };
+	function blowUp(q, by, d) { ev('zap', { p: q.p.slice(), i: q.i, by, d, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; }
+	function watch(dt) {
+		for (const w of S.watchers) {
+			if (w.out) { w.out += dt; continue; } const p = w.blind || S.winT ? null : whole().find(p => S.inLane(w, p) && seesPast(w, p)); if (p && !w.look) ev('spot', { p: w.eye.slice(), i: p.i }); w.who = p || null;
+			w.look = p ? w.look + dt : Math.max(0, w.look - dt * 2); if (w.look >= SEEN) { w.look = 0; ev('stare', { from: w.eye.slice(), to: p.p.slice() }); blowUp(p, -1, w.d); }
+		}
+	}
+	function bonk(b, v) { // a box from behind, or anything that lands on its head, knocks a watcher over for good
+		for (const w of S.watchers) if (!w.out && [0, 1, 2].every(i => b.p[i] - b.h[i] < w.b[i] + .06 && b.p[i] + b.h[i] > w.a[i] - .06)) { const top = b.p[1] - b.h[1] > w.b[1] - .15 && v[1] < -3.5, back = !b.player && dot(v, w.d) > 2.5 && dot(sub(b.p, w.p), w.d) < 0; if (top || back) { w.out = 1e-6; w.look = 0; ev('bonk', { p: w.eye.slice() }); } }
+	}
+
 	/* ---------- robots ---------- */
 	function drop(p, throwIt) {
 		const b = p.hold; if (!b) return;
@@ -398,7 +440,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		if (I.ping) { const a = S.aim(p); S.pings = S.pings.filter(q => q.i !== p.i); S.pings.push({ i: p.i, p: add(a.hit.p, mul(a.hit.n, .05)), t: 4 }); ev('ping', { i: p.i }); }
 		let m = Math.hypot(I.mx, I.mz); const sc = m > 1 ? 1 / m : 1; m = Math.min(1, m);
 		const wish = qrot(qaxis(0, 1, 0, p.yaw), [I.mx * sc, 0, -I.mz * sc]);
-		if (p.ground && p.air <= 0) { // just out of a portal you keep sliding, so you clear its lip
+		if (I.jump && p.riding) { p.free = .7; p.v[1] = Math.min(p.v[1], 0); I.jump = false; ev('plop', { i: p.i, p: p.p.slice() }); } const floats = S.streams.length > 0 && ride(p, dt, mul(norm(wish), m)); if (floats) p.coyote = 0;
+		else if (p.ground && p.air <= 0) { // just out of a portal you keep sliding, so you clear its lip
 			const dx = wish[0] * pace - p.v[0], dz = wish[2] * pace - p.v[2], l = Math.hypot(dx, dz), a = Math.min(l, GROUND_ACC * dt);
 			if (l > 1e-6) { p.v[0] += dx / l * a; p.v[2] += dz / l * a; }
 			p.walk += Math.hypot(p.v[0], p.v[2]) * dt; p.coyote = .1;
@@ -421,8 +464,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		}
 		if (I.jump) p.buf = .13; p.buf -= dt;
 		if (p.buf > 0 && (p.ground || p.coyote > 0) && p.air <= 0) { p.v[1] = JUMP; p.buf = 0; p.coyote = 0; p.ground = false; ev('jump', { i: p.i, p: p.p.slice() }); }
-		p.v[1] -= GRAV * dt;
-		move(p, dt, 0);
+		if (!floats) p.v[1] -= heavy() * dt; const v0 = p.v.slice();
+		move(p, dt, 0); if (S.watchers.length) bonk(p, v0);
 		for (const q of R.pads) if (p.ground && Math.abs(p.p[0] - q.p[0]) < .85 && Math.abs(p.p[2] - q.p[2]) < .85 && Math.abs(p.p[1] - p.h[1] - q.p[1]) < .1) { p.v[1] = q.v; p.ground = false; p.coyote = 0; p.buf = 0; q.t = 1; ev('pad', { p: q.p }); }
 		if (!S.blown && (inWater(p) || p.p[1] < -2)) home(p);
 		if (hard(cell(...p.p.map(Math.floor)))) { // wedged inside a wall: only possible if a portal closes on you
@@ -439,24 +482,27 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		if (best) { b.p = best; b.v = [0, 0, 0]; } else if (b.player) home(b); else { b.p = b.home.slice(); b.v = [0, 0, 0]; }
 	}
 
-	/* ---------- boxes ---------- */
+	/* ---------- boxes and the wind-up mouse ---------- */
+	function trot(b) { // straight on, along the middle of the blocks
+		const a = b.way * Math.PI / 2, d = [-Math.round(Math.sin(a)), 0, -Math.round(Math.cos(a))], s = d[0] ? 2 : 0; b.v = mul(d, TROT); b.v[s] = clamp((Math.floor(b.p[s]) + .5 - b.p[s]) * 4, -.7, .7);
+	}
 	function stepBox(b, dt) {
 		if (b.fixed) return;
-		if (b.pop > 0) { b.pop -= dt; if (b.pop <= 0) { b.p = b.home.slice(); b.v = [0, 0, 0]; ev('back', { p: b.p }); } return; }
+		if (b.pop > 0) { b.pop -= dt; if (b.pop <= 0) { b.p = b.home.slice(); b.v = [0, 0, 0]; if (b.mouse) b.way = b.first; ev('back', { p: b.p }); } return; }
 		if (b.held) {
 			const p = b.held, hp = holdPath(p, 1.65); let to = hp.to; b.side = null;
 			if (hp.far && len(sub(hp.far, b.p)) < len(sub(hp.to, b.p))) { to = hp.far; b.side = hp.k; }
 			const d = sub(to, b.p), l = len(d); p.far = l > 1.3 ? p.far + dt : 0;
 			if (p.far > .5 || l > 6) { drop(p); return; }
 			b.v = mul(d, Math.min(18, 16 / Math.max(l, .001))); b.yaw += (p.yaw - b.yaw) * Math.min(1, dt * 12);
-			move(b, dt, 0);
+			if (b.mouse) b.way = Math.round(b.yaw / (Math.PI / 2)); move(b, dt, 0);
 			if (inWater(b)) { drop(p); }
 			return;
 		}
-		const q = Math.PI / 2, near = Math.round(b.yaw / q) * q; b.yaw += (near - b.yaw) * Math.min(1, dt * 10);
-		if (b.ground) { const s = Math.hypot(b.v[0], b.v[2]), f = s > 0 ? Math.max(0, s - 22 * dt) / s : 0; b.v[0] *= f; b.v[2] *= f; }
-		b.v[1] -= GRAV * dt;
-		for (const k in S.portals) { // set down on the rim of a floor portal: tip in
+		const q = Math.PI / 2, near = (b.mouse ? b.way : Math.round(b.yaw / q)) * q; b.yaw += (near - b.yaw) * Math.min(1, dt * 10); const floats = S.streams.length > 0 && ride(b, dt), trots = b.mouse && b.ground && !floats;
+		if (trots) trot(b); else if (b.ground) { const s = Math.hypot(b.v[0], b.v[2]), f = s > 0 ? Math.max(0, s - 22 * dt) / s : 0; b.v[0] *= f; b.v[2] *= f; }
+		if (!floats) b.v[1] -= heavy() * dt; const v0 = b.v.slice(), old = b.p.slice(), side = b.mouse ? [b.way & 1 ? 2 : 0, b.way & 1 ? 0 : 2] : null;
+		if (!b.mouse) for (const k in S.portals) { // set down on the rim of a floor portal: tip in
 			const A = S.portals[k]; if (!linked(k) || A.n[1] < .5 || Math.abs(b.p[1] - b.h[1] - A.c[1]) > .3) continue;
 			const d = sub(A.c, b.p), u = dot(d, A.r), w = dot(d, A.up);
 			if (Math.abs(u) < PW + .1 && Math.abs(w) < PH + .1) { b.v[0] = d[0] * 6; b.v[2] = d[2] * 6; }
@@ -465,20 +511,22 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 			const A = S.portals[k]; if (!linked(k) || A.n[1] < .5) continue;
 			const d = sub(A.c, b.p); if (d[1] < 0 && d[1] > -14 && Math.abs(d[0]) < 1.3 && Math.abs(d[2]) < 1.3) { const f = Math.min(1, dt * 7); b.v[0] += (d[0] * 4 - b.v[0]) * f; b.v[2] += (d[2] * 4 - b.v[2]) * f; }
 		}
-		move(b, dt, .28);
+		move(b, dt, b.mouse ? 0 : .28); if (S.watchers.length) bonk(b, v0);
+		if (b.mouse) { const went = Math.abs(b.p[side[1]] - old[side[1]]); b.walk += went; if (len(sub(b.p, old)) > .7) { const h = Math.hypot(b.v[0], b.v[2]) > .4 ? Math.atan2(-b.v[0], -b.v[2]) / q : b.way; b.way = Math.round(h); b.yaw = b.way * q; } else if (trots && went < TROT * dt * .3) { b.way += 2; b.yaw = b.way * q; if (S.time > (b.hush || 0)) ev('squeak', { p: b.p.slice() }); b.hush = S.time + .5; } } // out of a portal it goes the way it came out. At a wall it turns round
 		for (const q of R.pads) if (b.ground && Math.abs(b.p[0] - q.p[0]) < .8 && Math.abs(b.p[2] - q.p[2]) < .8 && Math.abs(b.p[1] - b.h[1] - q.p[1]) < .1) { b.v[1] = q.v; b.ground = false; q.t = 1; ev('pad', { p: q.p }); }
 		if (inWater(b) || b.p[1] < -2) { ev('splash', { p: b.p.slice(), i: -1 }); b.pop = .6; }
-		else if (hard(cell(...b.p.map(Math.floor)))) { let in_ = false; for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (b.p.every((v, i) => v >= h.a[i] - .05 && v <= h.b[i] + .05)) in_ = true; } if (!in_) unstick(b); }
+		else if (hard(cell(...b.p.map(Math.floor))) && !(b.mouse && cell(...b.p.map(Math.floor)) === HOLE)) { let in_ = false; for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (b.p.every((v, i) => v >= h.a[i] - .05 && v <= h.b[i] + .05)) in_ = true; } if (!in_) unstick(b); }
 	}
 
 	/* ---------- light ---------- */
 	function light() {
-		S.beams = []; for (const r of S.receivers) r.now = false;
+		S.beams = []; for (const r of S.receivers) r.now = false; for (const w of S.watchers) w.lit = false;
 		R.emitters.forEach((e, n) => {
 			let o = add(add(e.cell, [.5, .5, .5]), mul(e.dir, .501)), d = e.dir;
 			for (let i = 0; i < 12; i++) {
 				const h = cast(o, d, 120, opaque); let t = h.t, body = null;
 				for (const b of [...S.boxes, ...whole()]) { if (b.pop > 0) continue; const q = rayBox(o, d, sub(b.p, b.h), add(b.p, b.h), t); if (q < t && q > .02) { t = q; body = b; } }
+				for (const w of S.watchers) if (!w.out) { const q = rayBox(o, d, w.a, w.b, t); if (q < t && q > .02) { t = q; body = w; if (dot(d, w.d) < -.5) w.lit = true; } }
 				const end = add(o, mul(d, t)); S.beams.push({ a: o, b: end, n });
 				if (body || !h.hit) break;
 				let next = null;
@@ -491,6 +539,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 			}
 		});
 		for (const r of S.receivers) { if (r.now !== r.lit) ev(r.now ? 'lit' : 'unlit', { p: r.c }); r.lit = r.now; }
+		for (const w of S.watchers) { if (w.lit && !w.blind) ev('dazzle', { p: w.eye.slice() }); w.blind = w.lit; }
 	}
 
 	/* ---------- the bear ---------- */
@@ -555,16 +604,16 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		for (const k in S.portals) if (S.portals[k]) S.portals[k].age += dt;
 		for (const q of R.pads) q.t = Math.max(0, (q.t || 0) - dt * 3);
 		S.pings = S.pings.filter(q => (q.t -= dt) > 0);
-		for (const p of S.players) { stepPlayer(p, dt); Object.assign(p.in, { jump: false, one: false, two: false, grab: false, ping: false }); }
+		streams(); for (const p of S.players) { stepPlayer(p, dt); Object.assign(p.in, { jump: false, one: false, two: false, grab: false, ping: false }); }
 		for (const b of S.boxes) stepBox(b, dt);
-		light();
+		light(); if (S.watchers.length) watch(dt);
 		const on = {};
 		for (const q of S.buttons) {
 			const down = live.some(b => !(b.held) && Math.abs(b.p[0] - q.p[0]) < .6 + b.h[0] * .5 && Math.abs(b.p[2] - q.p[2]) < .6 + b.h[2] * .5 && Math.abs(b.p[1] - b.h[1] - q.p[1]) < .2);
-			if (down !== q.down) ev(down ? 'press' : 'release', { p: q.p }); q.down = down; if (down) on[q.ch] = true;
+			if (down !== q.down) ev(down ? 'press' : 'release', { p: q.p }); q.down = down; if (down) q.left = q.clock; else if (q.left) { const n = Math.ceil(q.left); q.left = Math.max(0, q.left - dt); if (Math.ceil(q.left) !== n) ev('tock', { p: q.p, left: Math.ceil(q.left) }); } if (down || q.left) on[q.ch] = true;
 		}
 		for (const r of S.receivers) if (r.lit) on[r.ch] = true;
-		S.on = on;
+		if (!!on.moon !== !!S.on.moon) ev(on.moon ? 'moon' : 'earth', {}); S.on = on;
 		for (const g of S.gates) {
 			let want = g.ch.every(c => on[c]); if (g.inv) want = !want;
 			if (want !== g.want) { g.want = want; ev(want ? 'gate' : 'shut', { p: mul(add(g.a, g.b), .5) }); }
@@ -575,12 +624,12 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		if (S.bear && !S.winT) { stepBear(dt); const p = whole().find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
 		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); } else if (S.bomb) stepBomb(dt);
 	};
-	light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them
+	streams(); light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them
 	if (expert) S.setExpert(true);
 	S.turnLook = (p, dx, dy) => { p.yaw -= dx; p.pitch = clamp(p.pitch - dy, -1.53, 1.53); };
 	return S;
 }
 
-const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, SPEED, AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
+const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, SPEED, AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, HOLE, MOUSE, FLOAT, WIDE, LANE, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PB = api;
 })(typeof window !== 'undefined' ? window : globalThis);
