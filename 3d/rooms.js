@@ -177,7 +177,7 @@ const SOLO = [
 		b.star(1, 1, 1).star(8, 2, 13).star(11, 1, 24);
 	} },
 	{ name: 'Going up', hint: 'Bubbles from the floor go up. From up there you can send them somewhere else.', size: [13, 17, 34], build(b) {
-		b.vent(0, 2, 4, [1, 0, 0]).fill(12, 1, 2, 12, 4, 6, WHITE).fill(1, 0, 7, 11, 0, 9, WHITE).fill(1, 1, 10, 11, 7, 15, DARK).fill(1, 0, 16, 11, 0, 26, WATER).fill(1, 1, 27, 11, 7, 32, DARK).fill(3, 8, 0, 9, 11, 0, WHITE);
+		b.vent(0, 2, 4, [1, 0, 0]).fill(12, 1, 2, 12, 4, 6, WHITE).fill(1, 0, 7, 11, 0, 9, WHITE).fill(1, 1, 10, 11, 7, 15, DARK).fill(1, 0, 16, 11, 0, 26, WATER).fill(1, 1, 27, 11, 7, 32, DARK).fill(3, 8, 0, 9, 11, 0, WHITE).fill(1, 7, 1, 11, 7, 5, DARK); // the shelf hides the high wall from the floor
 		b.start(6, 1, 2, FWD).exit(3, 8, 30);
 		b.star(1, 1, 9).star(11, 8, 14).star(6, 9, 21);
 	} },
@@ -250,7 +250,7 @@ const SOLO = [
 		b.star(1, 1, 6).star(1, 1, 18).star(1, 1, 22);
 	} },
 	{ name: 'Stare-down', teach: 'behind', throws: true, hint: 'A box in front of you is no use when there is one behind you too. But who is behind them?', size: [23, 8, 15], build(b) {
-		b.fill(1, 1, 6, 21, 6, 6, DARK).fill(1, 2, 6, 21, 3, 6, GLASS).fill(5, 1, 6, 7, 6, 6, AIR).fill(1, 1, 10, 21, 6, 10, DARK).fill(16, 1, 10, 18, 3, 10, AIR).watcher(3, 1, 8, [1, 0, 0]).watcher(19, 1, 8, [-1, 0, 0]);
+		b.fill(1, 1, 6, 21, 6, 6, DARK).fill(1, 2, 6, 21, 3, 6, GLASS).fill(5, 1, 6, 7, 6, 6, AIR).fill(1, 1, 10, 21, 6, 10, DARK).fill(12, 1, 10, 14, 3, 10, AIR).watcher(3, 1, 8, [1, 0, 0]).watcher(19, 1, 8, [-1, 0, 0]);
 		b.fill(0, 1, 7, 0, 4, 9, WHITE).fill(22, 1, 7, 22, 4, 9, WHITE).fill(1, 1, 0, 21, 4, 0, WHITE).box(12, 1, 3).box(15, 1, 3);
 		b.start(9, 1, 2, FWD).exit(5, 1, 12);
 		b.star(1, 1, 1).star(21, 1, 4).star(20, 1, 12);
