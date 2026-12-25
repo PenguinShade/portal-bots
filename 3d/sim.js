@@ -373,7 +373,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	/* ---------- robots ---------- */
 	function drop(p, throwIt) {
 		const b = p.hold; if (!b) return;
-		p.hold = null; b.held = null; p.far = 0;
+		p.hold = null; b.held = null; p.far = 0; b.led = true;
 		if (throwIt) { const d = qrot(S.eyeState(p).q, [0, 0, -1]); let v = add(mul(d, 11), mul(p.v, .5)); if (b.side && linked(b.side)) v = S.throughDir(S.portals[b.side], linked(b.side), v); b.v = v; ev('throw', { p: b.p, i: p.i }); }
 		else { b.v = mul(b.v, .3); ev('drop', { p: b.p }); }
 	}
@@ -489,12 +489,17 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	}
 
 	/* ---------- boxes and the wind-up mouse ---------- */
-	function trot(b) { // straight on, along the middle of the blocks
-		const a = b.way * Math.PI / 2, d = [-Math.round(Math.sin(a)), 0, -Math.round(Math.cos(a))], s = d[0] ? 2 : 0; b.v = mul(d, TROT); b.v[s] = clamp((Math.floor(b.p[s]) + .5 - b.p[s]) * 4, -.7, .7);
+	const holes = []; for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) if (cell(x, y, z) === HOLE) holes.push([x + .5, y + .5, z + .5]);
+	function trot(b) { // straight on, along the middle of the blocks. Once a robot has set it down, it also finds its own way into a hole, a portal or onto a button that is up to a block to the side, so nobody has to aim it exactly
+		const a = b.way * Math.PI / 2, d = [-Math.round(Math.sin(a)), 0, -Math.round(Math.cos(a))], s = d[0] ? 2 : 0; b.v = mul(d, TROT); let to = Math.floor(b.p[s]) + .5, near = 1e9; b.steers = false;
+		if (b.led) for (const c of [...holes.map(c => sub(c, mul(d, .55))), ...S.buttons.map(q => q.p), ...Object.keys(S.portals).filter(k => linked(k) && dot(S.portals[k].n, d) < -.9 && S.portals[k].c[1] - PH < b.p[1]).map(k => add(S.portals[k].c, mul(d, -.05)))]) {
+			const e = sub(c, b.p), f = dot(e, d); if (f < -.3 || f > near || Math.abs(e[s]) > 1.45 || Math.abs(e[1]) > PH + .1) continue; const flat = [e[0], 0, e[2]], l = len(flat); if (l > .1 && cast(b.p, norm(flat), l, hard).t < l - .1) continue; near = f; to = c[s]; b.steers = true;
+		}
+		b.v[s] = clamp((to - b.p[s]) * 4, b.steers ? -1.3 : -.7, b.steers ? 1.3 : .7);
 	}
 	function stepBox(b, dt) {
 		if (b.fixed) return;
-		if (b.pop > 0) { b.pop -= dt; if (b.pop <= 0) { b.p = b.home.slice(); b.v = [0, 0, 0]; if (b.mouse) b.way = b.first; ev('back', { p: b.p }); } return; }
+		if (b.pop > 0) { b.pop -= dt; if (b.pop <= 0) { b.p = b.home.slice(); b.v = [0, 0, 0]; if (b.mouse) { b.way = b.first; b.led = false; } ev('back', { p: b.p }); } return; }
 		if (b.held) {
 			const p = b.held, hp = holdPath(p, 1.65); let to = hp.to; b.side = null;
 			if (hp.far && len(sub(hp.far, b.p)) < len(sub(hp.to, b.p))) { to = hp.far; b.side = hp.k; }
@@ -518,7 +523,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 			const d = sub(A.c, b.p); if (d[1] < 0 && d[1] > -14 && Math.abs(d[0]) < 1.3 && Math.abs(d[2]) < 1.3) { const f = Math.min(1, dt * 7); b.v[0] += (d[0] * 4 - b.v[0]) * f; b.v[2] += (d[2] * 4 - b.v[2]) * f; }
 		}
 		move(b, dt, b.mouse ? 0 : .28); if (S.watchers.length) bonk(b, v0);
-		if (b.mouse) { const went = Math.abs(b.p[side[1]] - old[side[1]]); b.walk += went; if (len(sub(b.p, old)) > .7) { const h = Math.hypot(b.v[0], b.v[2]) > .4 ? Math.atan2(-b.v[0], -b.v[2]) / q : b.way; b.way = Math.round(h); b.yaw = b.way * q; } else if (trots && went < TROT * dt * .3) { b.way += 2; b.yaw = b.way * q; if (S.time > (b.hush || 0)) ev('squeak', { p: b.p.slice() }); b.hush = S.time + .5; } } // out of a portal it goes the way it came out. At a wall it turns round
+		if (b.mouse) { const went = Math.abs(b.p[side[1]] - old[side[1]]); b.walk += went; if (len(sub(b.p, old)) > .7) { const h = Math.hypot(b.v[0], b.v[2]) > .4 ? Math.atan2(-b.v[0], -b.v[2]) / q : b.way; b.way = Math.round(h); b.yaw = b.way * q; } else if (trots && went < TROT * dt * .3 && !(b.steers && Math.abs(b.p[side[0]] - old[side[0]]) > dt * .15)) { b.way += 2; b.yaw = b.way * q; if (S.time > (b.hush || 0)) ev('squeak', { p: b.p.slice() }); b.hush = S.time + .5; } } // out of a portal it goes the way it came out. At a wall it turns round
 		for (const q of R.pads) if (b.ground && Math.abs(b.p[0] - q.p[0]) < .8 && Math.abs(b.p[2] - q.p[2]) < .8 && Math.abs(b.p[1] - b.h[1] - q.p[1]) < .1) { b.v[1] = q.v; b.ground = false; q.t = 1; ev('pad', { p: q.p }); }
 		if (inWater(b) || b.p[1] < -2) { ev('splash', { p: b.p.slice(), i: -1, box: !b.mouse && !b.bomb }); b.pop = .6; }
 		else if (hard(cell(...b.p.map(Math.floor))) && !(b.mouse && cell(...b.p.map(Math.floor)) === HOLE)) { let in_ = false; for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (b.p.every((v, i) => v >= h.a[i] - .05 && v <= h.b[i] + .05)) in_ = true; } if (!in_) unstick(b); }

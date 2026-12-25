@@ -537,7 +537,7 @@ const COOP = [
 	{ name: 'Round trip', hint: 'Red\'s mouse opens the way for Blue. And Blue can see where it runs to next.', size: [21, 8, 27], build(b) {
 		b.fill(9, 1, 1, 9, 6, 9, GLASS).fill(1, 1, 10, 19, 6, 10, DARK).fill(2, 1, 10, 4, 3, 10, AIR).gate(2, 1, 10, 4, 3, 10, 'green', 2).fill(11, 1, 10, 11, 1, 10, HOLE).fill(15, 1, 10, 17, 3, 10, AIR).gate(15, 1, 10, 17, 3, 10, 'purple', 2);
 		b.fill(5, 1, 11, 5, 6, 25, GLASS).fill(9, 1, 11, 9, 6, 25, GLASS).fill(13, 1, 11, 13, 6, 25, GLASS).fill(6, 1, 26, 8, 4, 26, WHITE).fill(10, 1, 26, 12, 4, 26, WHITE);
-		b.button(11, 1, 13, 'green', 5).button(7, 1, 18, 'purple', 8).mouse(16, 1, 5, 90).start(5, 1, 4, FWD).start(14, 1, 3, FWD).exit(2, 1, 23, 0).exit(16, 1, 23, 1);
+		b.button(11, 1, 13, 'green', 7).button(7, 1, 18, 'purple', 10).mouse(16, 1, 5, 90).start(5, 1, 4, FWD).start(14, 1, 3, FWD).exit(2, 1, 23, 0).exit(16, 1, 23, 1);
 		b.star(1, 1, 1).star(19, 1, 1).star(19, 1, 25);
 	} },
 	{ name: 'Message in a bubble', swap: true, hint: 'Blue has the bubbles, Red has the mouse, and the hole is over there. Mind which way it is looking, and take the bubbles away when it has landed.', size: [25, 9, 30], build(b) {

@@ -403,6 +403,12 @@ never('1 Player 20: with the button held, the exit still needs the light blocked
 never('2 Players 21: with the first gate open, Blue still needs the second', without(COOP[20], 'green'), 2, [0, 1], 4, 1, 17);
 can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18], 'orange'), 2, [0, 1], 10, 7, 24);
 
+/* ---------- nobody has to aim the mouse exactly ---------- */
+{ const lost = []; for (const [x, to, one, two] of [[10.4, 11.9, 10.6, 8.4], [12.6, 11.1, 12.4, 6.6], [11, 12, 12.4, 8.4], [12.6, 11.5, 11.5, 6.6]]) {
+	const G = game(COOP[34], 2), S = G.S, [a, b] = G.P, m = S.boxes[0], say = why => lost.push(`from ${x} toward ${to}, portals at ${one} and ${two}: ${why}`); G.run(.2); b.p = [x, 1.8, 6.6]; m.p = [x, 1.4, 7.8]; if (!G.grab(b, m)) { say('no grab'); continue; } G.face(b, [to, 1.4, 10]); G.run(.5); G.put(b);
+	if (!G.until(() => S.on.green, 7)) { say('missed the hole'); continue; } a.p = [3.5, 1.8, 20]; G.shoot(a, 0, [one, 2, 26]); G.shoot(a, 1, [two, 2, 26]); if (!G.until(() => S.on.purple, 14)) say('missed the button'); }
+check('2 Players 35: a mouse set down roughly in line finds the hole, the portals and the button', !lost.length, lost.join('; ')); }
+
 /* ---------- both robots get to do things ---------- */
 // In some rooms only one robot needs its portals and the other mostly waits. That should be Blue about as often as Red.
 { const only = [[], []]; COOP.forEach((def, i) => { const k = made[i]; if (k && k[0] !== k[1]) only[k[0] ? 0 : 1].push(i + 1); }); check('Blue and Red wait for each other about equally often', Math.abs(only[0].length - only[1].length) < 4, `only Blue makes portals in ${only[0].join(', ')}; only Red in ${only[1].join(', ')}`); }
