@@ -66,9 +66,11 @@
 	.stats em { font-style: normal; color: var(--soft); font-size: .8em; }
 	.picks { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 	.choice { width: 200px; min-height: 52px; font: 700 clamp(16px, 2.4vh, 20px) system-ui, sans-serif; color: #fff; background: #283248e8; border: 3px solid var(--line); border-radius: 14px; cursor: pointer; }
+	@media (max-height: 420px) { #rpicks { flex-wrap: nowrap; gap: 10px; } #rpicks .choice { flex: 0 1 200px; min-width: 0; padding: 0 6px; white-space: nowrap; } }
 	.choice.main { background: var(--sun); border-color: var(--sun); color: var(--ink); }
 	.choice.sel { box-shadow: 0 0 0 3px #10141f, 0 0 0 7px #fff; }
 	.choice:active, .corner:active, .row:active { transform: scale(.97); }
+	body:has(#shop.on) #stamp { display: none; }
 	#stamp { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom)); font: 11px system-ui, sans-serif; color: #ffffffb0; text-shadow: 0 1px 2px #000c; pointer-events: none; z-index: 8; }
 	#loading { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 18px; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 7; }
 	#loading button { display: none; }
@@ -103,7 +105,19 @@
 	body.touch .hud .tip { top: auto; bottom: calc(50% + 34px); max-width: min(94%, 260px); font-size: 15px; } @media (orientation: landscape) { body.touch #h1 .tip { left: 8px; transform: none; max-width: calc(100% - 118px); } } /* above the mark in the middle, clear of the narrator and the buttons, which lie over player 2's half */
 	body.touch #talk { bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 390px); font-size: 15px; } @media (orientation: portrait) { body.touch #talk { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } body.touch #touch.on ~ #talk { bottom: calc(256px + env(safe-area-inset-bottom)); } } /* between the thumbs, or above them */
 	body.touch .panel { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+	#star { right: auto; left: 12px; bottom: auto; top: calc(12px + env(safe-area-inset-top)); min-height: 38px; font-size: 16px; } #star b { color: var(--sun); margin-left: .5em; } #star.on { background: var(--sun); color: var(--ink); } #star.on b { color: var(--ink); }
+	#shop { inset: 0 0 0 auto; width: min(58vw, 1000px); gap: min(1.8vh, 16px); padding: 2vh 22px; background: var(--ink); } /* the robot who tries things on stands in what is left of the page */
+	#shead { display: flex; align-items: center; gap: 18px; width: 100%; } #shead h2 { font-size: clamp(20px, 5vh, 44px); white-space: nowrap; } #purse { margin-left: auto; font: 800 clamp(20px, 4.4vh, 40px)/1 system-ui, sans-serif; color: var(--sun); white-space: nowrap; }
+	#swho { display: flex; gap: 8px; } #swho i { display: flex; align-items: center; gap: .4em; font: 700 clamp(12px, 2vh, 18px) system-ui, sans-serif; background: var(--card); border: 3px solid transparent; border-radius: 12px; padding: 4px 10px; cursor: pointer; } #swho i.sel { border-color: var(--sun); } #swho svg { height: clamp(24px, 5vh, 46px); }
+	#goods { display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: min(.9vh, 8px); width: 100%; } #goods em { font: 700 clamp(12px, 1.9vh, 17px) system-ui, sans-serif; color: var(--soft); align-self: center; padding-right: 6px; }
+	.good { position: relative; background: #5a6b91; border: 3px solid transparent; border-radius: 14px; padding: 3px 2px 5px; text-align: center; cursor: pointer; font: 700 clamp(12px, 2vh, 19px)/1.15 system-ui, sans-serif; color: var(--sun); } .good img { display: block; height: clamp(36px, 9.2vh, 100px); max-width: 100%; object-fit: contain; margin: 0 auto; border-radius: 10px; }
+	.good.far img { filter: brightness(.66); } .good.far { color: #dbe3f0; background: #3b4760; } .good.own { color: #8ce99a; } .good.worn { border-color: #51cf66; } .good.sel { border-color: #fff; box-shadow: 0 0 0 3px var(--sun); }
+	#shop .picks { flex-wrap: nowrap; width: 100%; } #sbuy { width: auto; flex: 0 1 460px; padding: 0 .5em; } #sbuy.far { background: #46536f; border-color: #46536f; color: #fff; } #sbuy.nudge { animation: nudge .3s; } @keyframes nudge { 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } } #sback { width: auto; flex: none; padding: 0 .9em; white-space: nowrap; }
+	#shop.on ~ #talk { left: calc((100vw - min(58vw, 1000px)) / 2); max-width: calc(100vw - min(58vw, 1000px) - 24px); }
+	@media (max-height: 420px), (orientation: portrait) { #shop { padding: 8px 12px; gap: 8px; } .good { padding: 1px; } .good img { height: 38px; } .good span { position: absolute; right: 5px; bottom: 2px; font-size: 12px; text-shadow: 0 1px 3px #000; } #shop .choice { min-height: 42px; } #goods { gap: 4px; } #shead { gap: 10px; } #swho i { padding: 2px 7px; } #swho i span { display: none; } #skeys { font-size: 12px; line-height: 1.3; } }
+	@media (orientation: portrait) { #shop .choice { font-size: 16px; } #shead h2 { font-size: min(6.4vw, 44px); } #shead #purse { font-size: min(6.4vw, 38px); } #shop { inset: auto 0 0 0; width: 100%; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; } .good img { height: clamp(42px, 6.4vh, 74px); } #shop.on ~ #talk { left: 50%; bottom: auto; top: calc(12px + env(safe-area-inset-top)); max-width: calc(100vw - 24px); } }
 	body.touch .corner { bottom: calc(24px + env(safe-area-inset-bottom)); padding: 11px 14px; }
+	body.touch #star { min-height: 44px; bottom: auto; left: calc(12px + env(safe-area-inset-left)); font-size: 15px; } body.touch #skeys { display: none; }
 	body.touch #expert { min-height: 44px; bottom: auto; padding-left: 44px; right: calc(12px + env(safe-area-inset-right)); }
 	body.touch .cards { gap: 14px; flex-wrap: nowrap; width: 100%; }
 	body.touch .card { flex: 1 1 0; min-width: 0; max-width: 460px; padding: 12px 10px; }
@@ -117,7 +131,7 @@
 	body.touch #pause .keys, body.touch #rkeys { display: none; }
 	body.touch #menu { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 	body.touch .choice.sel { box-shadow: none; }
-	@media (orientation: portrait) { body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch #menu { padding-top: calc(66px + env(safe-area-inset-top)); } body.touch .cards { flex-direction: column; align-items: center; } body.touch .card { width: 100%; flex: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } .rooms em, .rooms i:nth-child(21) ~ em { grid-column: auto; font-size: 13px; letter-spacing: 0; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card small { margin-bottom: 8px; } body.touch .list { grid-template-columns: 1fr; } }
+	@media (orientation: portrait) { #expert span { display: block; } body.touch #expert { font-size: 13px; text-align: left; padding-block: 5px; } body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch #menu { padding-top: calc(66px + env(safe-area-inset-top)); } body.touch .cards { flex-direction: column; align-items: center; } body.touch .card { width: 100%; flex: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } .rooms em, .rooms i:nth-child(21) ~ em { grid-column: auto; font-size: 13px; letter-spacing: 0; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card small { margin-bottom: 8px; } body.touch .list { grid-template-columns: 1fr; } }
 	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 350px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg { height: 38px; margin-bottom: 2px; } body.touch #expert { padding-block: 4px; text-align: left; } #expert span { display: block; } body.touch .card b { font-size: 20px; } body.touch .card small { margin-bottom: 8px; } }
 	#sorry { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 9; }
 </style>
@@ -144,6 +158,12 @@
 </div>
 <div class="panel" id="pause"><h2 id="ptitle">Paused</h2><div class="list" id="plist"></div><div class="keys" id="pkeys"></div></div>
 <div class="panel" id="result"><h2 id="rtitle"></h2><div class="stats" id="rstats"></div><div class="picks" id="rpicks"></div><div class="keys" id="rkeys"></div></div>
+<div class="panel" id="shop">
+	<div id="shead"><h2>Star shop</h2><div id="swho"></div><div id="purse"></div></div>
+	<div id="goods"></div>
+	<div class="picks"><button class="choice main" id="sbuy"></button><button class="choice" id="sback"></button></div>
+	<div class="keys" id="skeys"></div>
+</div>
 <div id="touch">
 	<div id="stick"><div id="knob"></div></div>
 	<div class="tb" id="tjump" data-k="jump">Jump</div>
@@ -155,12 +175,14 @@
 </div>
 <div id="talk"></div>
 <button class="corner" id="gear">Settings</button>
+<button class="corner" id="star"></button>
 <button class="corner" id="expert"></button>
 <button class="corner" id="fs">Full screen</button>
 <div id="sorry">This browser can't draw 3D graphics (WebGL 2). Try a current version of Chrome, Edge, Firefox or Safari.</div>
 <script src="three.min.js"></script>
 <script src="sim.js"></script>
 <script src="rooms.js"></script>
+<script src="gear.js"></script>
 <script src="view.js"></script>
 <script src="sound.js"></script>
 <script src="music.js"></script>

@@ -96,7 +96,8 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 
 	for (let i = 0; i < count; i++) {
 		const st = R.starts[i] || R.starts[0];
-		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0, out: 0 });
+		const who = count === 2 ? i : count === 3 && i ? i - 1 : null; // three only stand in the dressing room: 1 Player's robot and both of 2 Players'
+		S.players.push({ i, who, keys: who == null ? ['b', 'r'] : who ? ['r1', 'r2'] : ['b1', 'b2'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0, out: 0 });
 	}
 	S.boxes = R.boxes.map((p, i) => ({ i, p: add(p, [0, BOX[1], 0]), v: [0, 0, 0], h: BOX, home: add(p, [0, BOX[1], 0]), held: null, yaw: 0, ground: false, pop: 0 }));
 	for (const m of R.mice) { const p = add(m.p, [0, MOUSE[1], 0]); S.boxes.push({ i: S.boxes.length, mouse: true, way: m.way, first: m.way, p, v: [0, 0, 0], h: MOUSE, home: p.slice(), held: null, yaw: m.way * Math.PI / 2, ground: false, pop: 0, walk: 0 }); } // way: quarter turns, 0 is along -z
@@ -362,6 +363,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && !S.shades(w).some(({ q, a, b }) => q !== p && rayBox(w.eye, d, a, b, l) < l); };
 	S.inLane = (w, p) => { const d = sub(p.p, w.p), t = dot(d, w.d), side = dot(d, [w.d[2], 0, -w.d[0]]); return t > .2 && t < 40 && Math.abs(side) < LANE + p.h[0] * .5 && p.p[1] - p.h[1] - w.p[1] < 2 && p.p[1] + p.h[1] - w.p[1] > .1; };
 	function blowUp(q, by, d) { ev('zap', { p: q.p.slice(), i: q.i, by, d, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; }
+	S.blowUp = blowUp;
 	function watch(dt) {
 		for (const w of S.watchers) {
 			if (w.out) { w.out += dt; continue; } const p = w.blind || S.winT ? null : whole().find(p => S.inLane(w, p) && seesPast(w, p)); if (p && !w.look) ev('spot', { p: w.eye.slice(), i: p.i }); w.who = p || null;

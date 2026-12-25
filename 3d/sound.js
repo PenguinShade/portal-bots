@@ -66,6 +66,11 @@ function play(e) {
 	if (t === 'fuse') { boom(.05, .9); [392, 523].forEach((f, i) => beep(f, f, .14, 'square', .06, i * .15)); }
 	if (t === 'tick') { const near = e.left <= 10; beep(near ? 980 : 1500, near ? 980 : 1300, near ? .09 : .025, near ? 'square' : 'triangle', near ? .07 : .045); if (e.left <= 5) beep(980, 980, .09, 'square', .07, .5); }
 	if (t === 'boom') boom(.32, 2.4); if (t === 'blast') boom(.13, .9); // the loudest sounds in the game, but not by so much that a TV makes people jump
+	if (t === 'confetti') { for (const [f, at] of [[330, 0], [440, .02]]) beep(f, f * 1.03, .5, 'sawtooth', .05, at + .05); beep(1800, 500, .12, 'square', .05); } // a party horn
+	if (t === 'popcorn') for (let i = 0; i < 26; i++) beep(700 + Math.random() * 500, 240, .035, 'square', .06, .05 + i * .05 + Math.random() * .04);
+	if (t === 'bubbles') for (let i = 0; i < 16; i++) beep(320 + Math.random() * 300, 800 + Math.random() * 500, .07, 'sine', .07, .05 + i * .08 + Math.random() * .05);
+	if (t === 'ducks') for (let i = 0; i < 9; i++) { const at = .1 + i * .14 + Math.random() * .06, f = 620 + Math.random() * 260; beep(f, f * 1.5, .06, 'sawtooth', .05, at); beep(f * 1.5, f * .8, .1, 'sawtooth', .045, at + .06); }
+	if (t === 'firework') { beep(150, 50, .35, 'triangle', .16); for (let i = 0; i < 7; i++) beep(1800 + Math.random() * 1800, 900, .03, 'square', .025, .12 + i * .05 + Math.random() * .04); }
 	if (t === 'star') [784, 988, 1319].forEach((f, i) => beep(f, f, .14, 'triangle', .1, i * .07));
 	if (t === 'ping') [880, 1175].forEach((f, i) => beep(f, f, .1, 'sine', .1, i * .1));
 	if (t === 'win') [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, f, .28, 'triangle', .13, i * .1));

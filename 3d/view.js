@@ -68,6 +68,7 @@ window.View = function (canvas) {
 	const bodyGeo = rounded(.64, .78, .52, .22), starGeo = starShape(.26, .07), bigStar = starShape(.34, .1), smile = new T.TorusGeometry(.1, .018, 6, 14, Math.PI - .6); smile.rotateZ(Math.PI + .3);
 	const mesh = (g, m, x, y, z, sx, sy, sz) => { const q = new T.Mesh(g, m); q.position.set(x || 0, y || 0, z || 0); if (sx != null) q.scale.set(sx, sy == null ? sx : sy, sz == null ? sx : sz); return q; };
 	const flat = c => toon({ color: c }), glow = c => basic({ color: c });
+	let tints = {}; const tint1 = (k, f) => tints[k] = tints[k] || f(); // the shop's things share one material for each colour in a room, however often they are tried on
 	const mDark = flat('#39415a'), mGrey = flat('#8d97ad'), mWhite = flat('#ffffff'), mBlack = flat('#20242f'), mAnt = glow('#ff922b');
 
 	/* ---------- portals ---------- */
@@ -194,7 +195,16 @@ window.View = function (canvas) {
 		const mouth = mesh(smile, mBlack, 0, .15, -.262); face.add(mouth, pupils); body.add(face);
 		const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, -.08, .07, .3, .07)); gun.children[0].rotation.x = Math.PI / 2; const tip = glow(COL[keys[0]]); const t = mesh(cyl, tip, 0, 0, -.24, .075, .04, .075); t.rotation.x = Math.PI / 2; gun.add(t); gun.position.set(.42, .08, -.16); body.add(gun); const arms = body.children.filter(q => q.material === trim);
 		const legs = [-1, 1].map(s => { const q = { s, foot: mesh(footGeo, trim), knee: mesh(ball, trim, 0, 0, 0, .085), thigh: mesh(cyl, mDark), shin: mesh(cyl, mDark) }; g.add(q.foot, q.knee, q.thigh, q.shin); return q; });
-		g.add(body); return { g, body, face, pupils, legs, tip, gun, arms, mast, low: 0 };
+		g.add(body); return { g, body, face, pupils, legs, tip, gun, arms, mast, low: 0, clock: Math.random() * 9, gear: [] };
+	}
+	function dress(q, o) { // o: the ids of what this robot wears, by slot
+		for (const g of q.gear) g.parent.remove(g); q.gear = []; q.mast.visible = !o.hat;
+		for (const slot of ['hat', 'face', 'back']) if (o[slot]) { const g = make[o[slot]](), on = new T.Group(); on.add(g); on.userData = { slot, move: g.userData.move }; if (slot === 'hat') on.position.y = .575; (slot === 'face' ? q.face : q.body).add(on); q.gear.push(on); }
+	}
+	const wornBy = p => api.outfit ? api.outfit(p.who == null ? 0 : p.who + 1) : {};
+	function outfit(q, p, o) { // puts it on, and makes the copies that show it halfway through a portal and flying to pieces
+		if (q.twin) scene.remove(q.twin); if (q.loose) for (const l of q.loose) scene.remove(l.g); dress(q, o); q.twin = twin(q.g); scene.add(q.twin); q.boom = o.boom;
+		q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; q.loose = loose(p.who == null ? SKIN[0] : SKIN[p.who + 1], o);
 	}
 	const UP = new T.Vector3(0, 1, 0), bone = (m, a, b, r) => { const d = V.sub(b, a), l = V.len(d); m.position.set(...V.add(a, V.mul(d, .5))); m.quaternion.setFromUnitVectors(UP, v3.set(...V.mul(d, 1 / l))); m.scale.set(r, l, r); };
 	function pose(q, p, dt) { // the legs bend at the knee: the feet stay on the floor while the hips come down between them
@@ -210,25 +220,30 @@ window.View = function (canvas) {
 			l.knee.position.set(...knee); bone(l.thigh, hip, knee, .062); bone(l.shin, knee, ankle, .052);
 		}
 		q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8 + k * .16; q.gun.position.y = .08 + k * .13; for (const m of q.arms) m.position.y = .1 + k * .13;
+		q.clock += dt; for (const g of q.gear) { if (g.userData.slot === 'hat') g.scale.y = 1 - k * .62; if (g.userData.move) { const o = g.userData.o = g.userData.o || {}; Object.assign(o, { t: q.clock, p, low: k, dt }); g.userData.move(o); } } // a hat gets squashed under a low roof
 	}
 	const gearShape = n => { const s = new T.Shape(), at = (a, r, i) => s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, w = Math.PI / n; at(a, .8, i); at(a + w * .85, .8, 1); at(a + w * 1.05, 1.08, 1); at(a + w * 1.8, 1.08, 1); } const g = new T.ExtrudeGeometry(s, { depth: .3, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -.15); return g; };
 	const gears = [gearShape(8), gearShape(11)], nutGeo = new T.CylinderGeometry(1, 1, .7, 6), coil = (() => { // a wire wound round and round
 		const pos = [], at = (i, k) => { const a = i / 60 * Math.PI * 9, b = k / 5 * Math.PI * 2, r = .085 + Math.cos(b) * .017; return [Math.cos(a) * r, (i / 60 - .5) * .34 + Math.sin(b) * .017, Math.sin(a) * r]; };
 		for (let i = 0; i < 60; i++) for (let k = 0; k < 5; k++) for (const [x, y] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) pos.push(...at(i + x, k + y)); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 	})();
-	function loose(skin) { // everything that flies out of a robot that is shot: [the thing, its size, how well it bounces]
+	function loose(skin, o = {}) { // everything that flies out of a robot that is shot: [the thing, its size, how well it bounces]. o.boom swaps the gears and springs for something from the star shop
 		const main = flat(skin[0]), trim = flat(skin[1]), gold = flat('#ffc53d'), steel = flat('#c3cbdb'), copper = flat('#e07b39'), out = [], add = (g, r, b) => { g.visible = false; scene.add(g); out.push({ g, r, b, p: [0, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 1, 0], s: 0, t: 99 }); };
 		const head = new T.Group(); head.add(mesh(bodyGeo, main), mesh(ball, mBlack, 0, -.06, -.26, .06, .08, .03)); for (const s of [-1, 1]) head.add(mesh(ball, mWhite, s * .15, .12, -.23, .15, .15, .07), mesh(ball, mBlack, s * .15 + .05, .12 + s * .06, -.29, .045, .045, .02)); add(head, .3, .45); // still surprised
 		const mast = new T.Group(); mast.add(mesh(cyl, mGrey, 0, 0, 0, .018, .22, .018), mesh(ball, mAnt, 0, .13, 0, .06)); add(mast, .07, .6); const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, 0, .07, .3, .07), mesh(cyl, glow('#ffffff'), 0, .16, 0, .05, .03, .05)); add(gun, .08, .4);
+		if (o.hat) add(make[o.hat](), .15, .45); const some = (n, f, r, b, more) => { for (let i = 0; i < n; i++) { const g = new T.Group(); g.add(f(i)); add(g, r, b); Object.assign(out[out.length - 1], more && more(i)); } };
+		if (o.boom === 'confetti') some(8, i => mesh(coil, tint1('s' + i % 4, () => flat(PARTY[i % 4])), 0, 0, 0, .8), .08, .5, () => ({ fall: 5, drag: 1.2 })); if (o.boom === 'popcorn') some(46, () => make.kernel(), .06, .45, i => ({ late: i * .028, up: 1.5 }));
+		if (o.boom === 'bubbles') some(34, i => make.bubble(.07 + i % 5 * .03, 0, 0, 0), .1, .8, i => ({ fall: -1.6, drag: 1.5, life: 2 + i % 7 * .45, late: i * .02 })); if (o.boom === 'ducks') some(16, i => { const d = make.duck(); d.scale.setScalar(.55 + i % 3 * .12); d.position.y = -.1; return d; }, .13, .78, i => ({ late: i * .03 }));
+		if (o.boom && o.boom !== 'fireworks') return out;
 		for (let i = 0; i < 2; i++) { add(mesh(ball, trim, 0, 0, 0, .085, .13, .1), .09, .6); add(mesh(footGeo, trim), .09, .35); for (const l of [.27, .29]) add(mesh(cyl, mDark, 0, 0, 0, .055, l, .055), .06, .4); add(mesh(ball, trim, 0, 0, 0, .085), .085, .75); }
 		for (const [k, r, m] of [[1, .24, gold], [0, .18, steel], [0, .15, copper], [1, .16, steel], [0, .11, gold], [0, .1, copper], [1, .13, gold]]) { const g = new T.Group(), hub = mesh(cyl, mBlack, 0, 0, 0, r * .32, r * .34, r * .32); hub.rotation.x = Math.PI / 2; g.add(mesh(gears[k], m, 0, 0, 0, r), hub); add(g, r * .5, .5); }
 		for (const m of [steel, gold, steel]) add(mesh(coil, m), .1, .86); for (let i = 0; i < 6; i++) add(mesh(nutGeo, i % 2 ? steel : gold, 0, 0, 0, .05), .04, .6); const cell = new T.Group(); cell.add(mesh(cyl, flat('#51cf66'), 0, 0, 0, .07, .2, .07), mesh(cyl, steel, 0, .11, 0, .03, .03, .03)); add(cell, .07, .4); return out;
 	}
-	function fling(parts, e) { for (const o of parts) { const a = Math.random() * 6.3, s = 1.2 + Math.random() * 3.6; o.p = V.add(e.p, [Math.cos(a) * .2, Math.random() * .9 - .35, Math.sin(a) * .2]); o.v = V.add([Math.cos(a) * s, 3.2 + Math.random() * 4.2, Math.sin(a) * s], V.mul(e.d, 1.8)); o.q = V.qaxis(0, 1, 0, e.yaw); o.w = V.norm([Math.random() - .5, Math.random() - .5, Math.random() - .5]); o.s = 4 + Math.random() * 16; o.t = 0; } }
+	function fling(parts, e) { for (const o of parts) { const a = Math.random() * 6.3, s = 1.2 + Math.random() * 3.6; o.p = V.add(e.p, [Math.cos(a) * .2, Math.random() * .9 - .35, Math.sin(a) * .2]); o.v = V.add([Math.cos(a) * s, 3.2 + Math.random() * 4.2, Math.sin(a) * s], V.mul(e.d, 1.8)); o.q = V.qaxis(0, 1, 0, e.yaw); o.w = V.norm([Math.random() - .5, Math.random() - .5, Math.random() - .5]); o.s = 4 + Math.random() * 16; o.t = -(o.late || 0); if (o.up) o.v[1] += o.up; } }
 	function tumble(o, dt) { // it falls, bounces off floors and walls, and after a while it is gone
-		o.t += dt; o.g.visible = o.t < 7; if (!o.g.visible) return; const wet = S.cell(...o.p.map(Math.floor)) === WATER; o.v[1] -= (wet ? 2 : 15) * dt; if (wet) o.v = V.mul(o.v, Math.exp(-dt * 3));
+		const life = o.life || 7; o.t += dt; o.g.visible = o.t > 0 && o.t < life; if (!o.g.visible) return; const wet = S.cell(...o.p.map(Math.floor)) === WATER; o.v[1] -= (o.fall != null ? o.fall : wet ? 2 : 15) * dt; if (o.drag) o.v = V.mul(o.v, Math.exp(-dt * o.drag)); if (wet) o.v = V.mul(o.v, Math.exp(-dt * 3));
 		for (let i = 0; i < 3; i++) { const q = o.p.slice(), d = o.v[i] * dt; q[i] += d + Math.sign(d) * o.r; if (!S.hard(S.cell(...q.map(Math.floor)))) { o.p[i] += d; continue; } if (i === 1 && d < 0) { o.v[0] *= .78; o.v[2] *= .78; o.s *= .72; } o.v[i] = Math.abs(o.v[i]) < .7 ? 0 : -o.v[i] * o.b; }
-		o.q = V.qmul(V.qaxis(...o.w, o.s * dt), o.q); o.g.position.set(...o.p); o.g.quaternion.set(...o.q); const k = Math.min(1, (7 - o.t) * 3); if (o.g.isMesh) { o.size = o.size || o.g.scale.clone(); o.g.scale.copy(o.size).multiplyScalar(k); } else o.g.scale.setScalar(k);
+		o.q = V.qmul(V.qaxis(...o.w, o.s * dt), o.q); o.g.position.set(...o.p); o.g.quaternion.set(...o.q); const k = Math.min(1, (life - o.t) * 3); if (o.g.isMesh) { o.size = o.size || o.g.scale.clone(); o.g.scale.copy(o.size).multiplyScalar(k); } else o.g.scale.setScalar(k);
 	}
 	function sweeperModel() { // Tess's cleaning robot: a round body, a clear dust tank that keeps the colour of the last portal it swept up, two brushes and one eye
 		const g = new T.Group(), body = new T.Group(), head = new T.Group(), shell = flat('#f1f3f5'), dark = flat('#343a40'), trim = flat('#f76707'), bristle = flat('#ffd43b'), eye = basic({ color: '#ff3b30' }), lamp = basic({ color: '#51cf66' }), dust = basic({ color: '#868e96', transparent: true, opacity: .8 });
@@ -290,7 +305,7 @@ window.View = function (canvas) {
 	function build(sim) {
 		if (scene) scene.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
 		while (temp.length) { const m = temp.pop(); m.dispose(); mats.splice(mats.indexOf(m), 1); }
-		const mark = mats.length; S = sim; scene = new T.Scene(); scene.matrixWorldAutoUpdate = false; scene.add(sun, key, key.target); first = [];
+		const mark = mats.length; tints = {}; soon.length = 0; S = sim; scene = new T.Scene(); scene.matrixWorldAutoUpdate = false; scene.add(sun, key, key.target); first = [];
 		const see = t => t === AIR || t === GLASS || t === WATER, light = bake(S), own = m => { m.userData.own = true; scene.add(m); return m; };
 		const edge = f => f[0] === 0 || f[2] === 0 || f[0] === S.W - 1 || f[2] === S.D - 1 || f[1] === S.H - 1, holes = faces(S, q => q === HOLE, see), dark = [...faces(S, q => q === DARK, see), ...holes.filter(f => f[3][1])]; // the outer walls and ceiling are painted like the sky in the 2D game
 		const parts = [[faces(S, q => q === WHITE, see), mTile], [dark.filter(f => !edge(f)), mSlate], [dark.filter(edge), mSky], [holes.filter(f => !f[3][1]), mHole]].map(([f, m]) => [blocks(f, light, 2), m]);
@@ -316,7 +331,7 @@ window.View = function (canvas) {
 		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [], watchers: [], fans: [], tubes: [], foam: null };
 		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
-		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); q.loose = loose(p.who == null ? SKIN[0] : SKIN[p.who + 1]); q.grow = 1; items.bots.push(q); }
+		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); scene.add(q.g); outfit(q, p, wornBy(p)); q.grow = 1; items.bots.push(q); }
 		items.sweeper = sweeperModel(); items.sweeper.g.visible = false; scene.add(items.sweeper.g);
 		if (S.bomb) { items.fire = mesh(shell, fire(0)); items.shock = mesh(shell, fire(1, true)); for (const q of [items.shock, items.fire]) { q.visible = false; q.renderOrder = 7; scene.add(q); } items.puffs = Array.from({ length: 6 }, () => { const q = mesh(shell, fire(0)); q.visible = false; q.renderOrder = 7; scene.add(q); return { q, at: 0 }; }); }
 		for (const b of S.boxes) { if (b.mouse) { const { g, key, body } = mouseModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, key, body }); continue; } if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
@@ -359,14 +374,15 @@ window.View = function (canvas) {
 
 	/* ---------- confetti, sparks and splashes ---------- */
 	const NB = 420, bits = new T.InstancedMesh(new T.BoxGeometry(.09, .09, .02), basic({ color: '#fff' }), NB), live = []; bits.frustumCulled = false; bits.setColorAt(0, new T.Color('#fff'));
-	function burst(p, n, cols, speed, up, size, life) { for (let i = 0; i < n && live.length < NB; i++) { const a = Math.random() * 6.3, b = Math.random() * 2 - 1, s = speed * (.4 + Math.random() * .8), c = Math.sqrt(1 - b * b); live.push({ p: p.slice(), v: [Math.cos(a) * c * s, b * s + (up || 0) * (.5 + Math.random()), Math.sin(a) * c * s], c: cols[i % cols.length], r: Math.random() * 6, w: Math.random() * 14 - 7, t: 0, life: (life || .8) * (.6 + Math.random() * .7), size: size || 1 }); } }
+	const soon = []; // what a longer explosion does a moment later: { at: seconds from now, f }
+	function burst(p, n, cols, speed, up, size, life, g) { for (let i = 0; i < n && live.length < NB; i++) { const a = Math.random() * 6.3, b = Math.random() * 2 - 1, s = speed * (.4 + Math.random() * .8), c = Math.sqrt(1 - b * b); live.push({ p: p.slice(), v: [Math.cos(a) * c * s, b * s + (up || 0) * (.5 + Math.random()), Math.sin(a) * c * s], c: cols[i % cols.length], r: Math.random() * 6, w: Math.random() * 14 - 7, t: 0, life: (life || .8) * (.6 + Math.random() * .7), size: size || 1, g }); } }
 	const PARTY = ['#ffd43b', '#ff6b6b', '#4dabf7', '#51cf66', '#f783ac', '#b197fc'];
 	function fx(e) {
 		if (e.t === 'shot') {
 			let from = e.from; for (const to of e.path) { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1; q.m.color.set(COL[e.k]); q.q.position.set(...from); q.q.lookAt(...to); q.len = V.len(V.sub(to, from)); if (from !== e.from) burst(from, 7, ['#ffffff', COL[e.k]], 2, 0, .7, .35); from = to; }
 			if (!e.ok) burst(from, 9, ['#aab3c5', '#6a7594'], 2.4, 1, .8, .45);
 		}
-		if (e.t === 'zap') { burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b', '#ff6b6b'], 6, 2, 1.2, .5); fling(items.bots[e.i].loose, e); }
+		if (e.t === 'zap') { burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b', '#ff6b6b'], 6, 2, 1.2, .5); const q = items.bots[e.i]; fling(q.loose, e); if (q.boom && q.boom !== 'fireworks') SND.play({ t: q.boom }); if (q.boom === 'confetti') for (const at of [.02, .3, .6]) soon.push({ at, f: () => burst(V.add(e.p, [0, .4 + at, 0]), 110, PARTY, 4.5, 5, 1.6, 2.4, 3) }); if (q.boom === 'fireworks') for (let i = 0; i < 6; i++) { const a = i * 2.4, up = Math.min(3.4, S.cast(e.p, [0, 1, 0], 5, S.hard).t - .6), at = V.add(e.p, [Math.cos(a) * .9, up * (.6 + i % 3 * .2), Math.sin(a) * .9]), c = PARTY[i]; soon.push({ at: .05 + i * .3, f: () => { for (let k = 0; k < 8; k++) burst(V.add(e.p, V.mul(V.sub(at, e.p), k / 8)), 1, ['#fff3bf'], .3, 0, .6, .35, 0); } }, { at: .22 + i * .3, f: () => { burst(at, 60, [c, c, '#ffffff'], 5.5, .6, 1.1, 1.3, 1.6); SND.play({ t: 'firework' }); } }); } }
 		if (e.t === 'stare') { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1.6; q.m.color.set('#ff4d4d'); q.q.position.set(...e.from); q.q.lookAt(...e.to); q.len = V.len(V.sub(e.to, e.from)); }
 		if (e.t === 'bonk') burst(e.p, 34, ['#ffe066', '#b197fc', '#ffffff'], 3.4, 2.5, 1.2, .9); if (e.t === 'dazzle') burst(e.p, 18, ['#ffe066', '#ffffff'], 2.4, .5, .9, .5); if (e.t === 'plop') burst(e.p, 14, ['#d5f8ff', '#66d9e8'], 2, .5, .9, .5); if (e.t === 'moon') for (let i = 0; i < 40; i++) burst([Math.random() * S.W, 1 + Math.random() * (S.H - 2), Math.random() * S.D], 1, ['#fff3bf', '#ffffff'], .6, .4, .7, 1.4);
 		if (e.t === 'whole') { burst(V.add(e.p, [0, .8, 0]), 26, ['#ffe066', '#ffffff', '#74c0fc'], 2.6, 1.5, .9, .6); items.bots[e.i].grow = .05; }
@@ -396,7 +412,7 @@ window.View = function (canvas) {
 	const throughMatrix = (A, B, out) => { const q = S.turn(A, B), off = V.sub(B.c, V.qrot(q, A.c)); return out.compose(v3.set(...off), q4.set(...q), one); };
 	const FLAT = { x: new T.Vector3(), y: new T.Vector3(), z: new T.Vector3() };
 	function sync(dt, time) {
-		water.uniforms.time.value = time;
+		water.uniforms.time.value = time; for (const q of soon.splice(0)) { q.at -= dt; if (q.at > 0) soon.push(q); else q.f(); }
 		for (const k in doors) {
 			const d = doors[k], P = S.portals[k]; d.g.visible = !!P; if (!P) { d.P = null; continue; }
 			const s = Math.min(1, P.age * 7), pop = P.age < .35 ? 1 + .12 * Math.sin(P.age * 9) : 1; d.P = P; d.s = s;
@@ -497,7 +513,16 @@ window.View = function (canvas) {
 	}
 
 	/* ---------- one picture ---------- */
-	const api = { stats, R, build, reaches, fx, sync, COL, SKIN, burst, scale: 1, deep: 3,
+	const make = GEAR.makers({ T, mesh, cyl, ball, cube, starGeo, rounded, coil, flat: (c, both) => tint1(c + !!both, () => toon({ color: c, side: both ? T.DoubleSide : T.FrontSide })), glow: c => tint1('g' + c, () => glow(c)), clear: (c, a) => tint1('c' + c + a, () => basic({ color: c, transparent: true, opacity: a, depthWrite: false })) });
+	const iconCam = new T.PerspectiveCamera(30, 1, .1, 10), iconScene = new T.Scene(), iconBox = (cube.computeBoundingBox(), cube.boundingBox.clone()); iconScene.add(new T.HemisphereLight('#ffffff', '#8b93b8', 2.6)); { const l = new T.DirectionalLight('#fff3d6', 1.8); l.position.set(-.6, 1, -1); iconScene.add(l); }
+	const api = { stats, R, build, reaches, fx, sync, COL, SKIN, burst, scale: 1, deep: 3, outfit: null, // outfit: what each robot wears, asked when a room is built
+		wear(i, o) { outfit(items.bots[i], S.players[i], o); scene.updateMatrixWorld(true); },
+		icon(id, px, back) { // a picture of one thing from the shop, drawn in a corner of the canvas and copied before the page shows it
+			const g = make[id](), at = new T.Vector3(), r = R.getPixelRatio(), out = document.createElement('canvas'), turned = new T.Group(); if (g.userData.move) g.userData.move({ t: 0, dt: 0, low: 0, p: { walk: 0, v: [0, 0, 0], ground: true, yaw: 0 } }); turned.add(g); turned.rotation.set(.16, GEAR.slot(id) === 'back' ? Math.PI - .5 : GEAR.slot(id) === 'boom' ? 0 : .42, 0); iconScene.add(turned); iconScene.updateMatrixWorld(true);
+			iconBox.setFromObject(turned).getCenter(at); const size = iconBox.getSize(v3), far = Math.max(size.x, size.y, size.z * .7) * .54 / Math.tan(Math.PI / 12); iconCam.position.set(at.x, at.y, at.z - far); iconCam.lookAt(at); iconCam.updateMatrixWorld(true); for (const m of mats) m.stencilRef = 0;
+			R.clippingPlanes = [NEVER]; R.setScissorTest(true); R.setViewport(0, 0, px / r, px / r); R.setScissor(0, 0, px / r, px / r); R.setClearColor(back); R.clear(true, true, true); R.render(iconScene, iconCam); R.setScissorTest(false); iconScene.remove(turned);
+			out.width = out.height = px; out.getContext('2d').drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, px, px); return out.toDataURL();
+		},
 		size(w, h, dpr) { R.setPixelRatio(dpr); R.setSize(w, h, false); },
 		// views: [{ x, y, w, h, fov, who, pos, quat }] in page pixels from the top left
 		draw(views, H) {

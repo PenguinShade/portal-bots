@@ -13,7 +13,7 @@ concurrency:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
     steps:
@@ -46,6 +46,8 @@ jobs:
         run: node test/play-rooms-3d.js
       - name: Check the narrator's recordings
         run: node test/voice-3d.js
+      - name: Check the star shop's prices
+        run: node test/gear-3d.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

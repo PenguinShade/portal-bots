@@ -6,7 +6,7 @@ import { chromium, devices } from 'playwright';
 const ROOT = new URL('../', import.meta.url).pathname, OUT = ROOT + 'gallery/';
 const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/json', mp3: 'audio/mpeg' };
 const PUSHED = '2026-11-21T19:32:05Z', PUSHED_TEXT = 'Updated Nov 21, 2026, 12:32:05 PM';
-const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } };
+const SIZES = { phone: devices['Pixel 7'], 'phone-sideways': devices['Pixel 7 landscape'], laptop: { viewport: { width: 1440, height: 900 } } }; for (const k of Object.keys(SIZES)) SIZES['shop-' + k] = SIZES[k];
 const LOOKS_LIKE_A_PAD = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
 const SWEEPER = 'Watch out for the Sweeper!';
 const NEW = [[21, 'New: the clock button'], [25, 'New: bubbles'], [29, 'New: the moon button'], [33, 'New: the wind-up mouse'], [37, 'New: the watcher'], [38, 'Watchers can\'t see behind them'], [39, 'Light blinds a watcher']], NEW2 = [[22, 'New: the clock button'], [26, 'New: bubbles'], [30, 'New: the moon button'], [34, 'New: the wind-up mouse'], [38, 'New: the watcher'], [39, 'Watchers can\'t see behind them'], [40, 'Light blinds a watcher']]; // the rooms that explain something new, for 1 Player and for 2
@@ -16,7 +16,7 @@ let failed = 0;
 fs.mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({ ...slow && { channel: 'chrome' }, args: ['--mute-audio', ...slow ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']] });
-const jobs = { phone: onAPhone, 'phone-sideways': onAPhone, laptop: onALaptop, loading: whileLoading };
+const jobs = { phone: onAPhone, 'phone-sideways': onAPhone, laptop: onALaptop, loading: whileLoading, 'shop-phone': inTheShop, 'shop-phone-sideways': inTheShop, 'shop-laptop': inTheShop };
 const todo = Object.entries(jobs).filter(([name]) => !only || only === name), done = [];
 if (slow) for (const [name, job] of todo) done.push(...await Promise.allSettled([job(name)])); else done.push(...await Promise.allSettled(todo.map(([name, job]) => job(name))));
 for (const r of done) if (r.status === 'rejected') { failed++; console.log('FAIL ', r.reason.stack); }
@@ -87,11 +87,11 @@ async function onAPhone(name) {
 
 	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
 	await shot('4-won'); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#fs', '#stamp'], '4-won-narrator');
-	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
+	const picks = await page.locator('#rpicks .choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
 	say(picks.map(q => q.text).join() === 'Next room,Play it again,Main menu', 'a win offers three buttons', JSON.stringify(picks.map(q => q.text)));
 	say(picks.every(q => q.inside && q.w === picks[0].w), 'they fit and share one width');
-	await touch.tap('.choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 40', 'Play it again starts the same room');
-	await win(page); await touch.tap('.choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 40', 'Next room goes on');
+	await touch.tap('#rpicks .choice >> text=Play it again'); say(await at(page, 'play') && await roomShown(page) === 'Room 1 of 40', 'Play it again starts the same room');
+	await win(page); await touch.tap('#rpicks .choice >> text=Next room'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 40', 'Next room goes on');
 	await win(page); await page.goBack(); say(await at(page, 'menu'), 'the back button leaves a finished room for the menu');
 	await page.goBack(); say(await page.waitForURL('**/hub', { timeout: 5000 }).then(() => true, () => false), 'one press on the menu leaves the game');
 	await t.end();
@@ -207,6 +207,37 @@ async function open(name, { hold, lose, pushedAt = PUSHED } = {}) {
 	if (hold) await page.waitForSelector('#loading');
 	else if (!lose) { await page.waitForFunction(() => window.__game3d && !document.getElementById('loading'), null, { timeout: 30000 }); if (slow) await page.evaluate(() => { __game3d.view.scale = .3; __game3d.view.deep = 1; dispatchEvent(new Event('resize')); }); await page.waitForTimeout(200); }
 	return { page, ctx, say, letGo, shot: n => page.screenshot({ path: `${OUT}${name}-${n}.png`, scale: 'css' }), end() { say(!errors.length, 'no errors', errors.join(' | ')); return ctx.close(); } };
+}
+
+async function inTheShop(name) { // wins stars, spends them, and wears what they bought
+	const t = await open(name), { page, say, shot } = t, lap = name === 'shop-laptop', touch = lap ? null : await fingers(t), press = sel => lap ? page.locator(sel).first().click() : touch.tap(sel), purse = () => page.locator('#purse').textContent(), buy = () => page.locator('#sbuy').textContent();
+	const tapGood = async id => { await press(`.good[data-i="${await page.evaluate(id => GEAR.GOODS.findIndex(g => g.id === id), id)}"]`); await frames(page); }, wears = i => page.evaluate(i => JSON.stringify(__game3d.view.outfit(i)), i);
+	const fits = async (what, sels) => { const out = await page.evaluate(sels => sels.flatMap(s => [...document.querySelectorAll(s)].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 2); }).map(e => s + ' ' + e.textContent.slice(0, 20))), sels); say(!out.length, what + ' fits on the screen', out.slice(0, 4).join(' | ')); };
+	say(await onTop(page, '#star') && !(await Promise.all(['#gear', '#fs', '#expert', '#keys', '#stamp', '.card[data-i="0"]', '.card[data-i="1"]'].map(q => overlap(page, '#star', q)))).some(Boolean), 'the shop button on the menu covers nothing');
+	await press('.card[data-i="0"] [data-r="0"]'); if (lap) await page.keyboard.press('Enter'); await at(page, 'play'); await page.evaluate(() => { const S = __game3d.S; for (const q of S.stars) q.got = true; S.got = S.stars.length; }); await win(page); await shot('1-won-stars');
+	say(/\+3 ★ for the star shop: you have 3/.test(await page.locator('#rstats').textContent()), 'a win says how many new stars there are to spend', await page.locator('#rstats').textContent());
+	say((await page.locator('.choice').evaluateAll(q => q.filter(e => e.offsetWidth).map(e => e.textContent))).join() === 'Next room,Star shop,Play it again,Main menu', 'and offers the shop'); await fits('the win with four buttons', ['#rpicks .choice']); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#fs'], '1-won-stars-narrator');
+	await press('#rpicks .choice >> text=Star shop'); say(await at(page, 'shop') && await purse() === '★ 3', 'the shop opens with 3 stars to spend', await purse()); await page.evaluate(() => TESS.hush());
+	say(await page.waitForFunction(() => { const q = [...document.querySelectorAll('.good img')]; return q.length === GEAR.GOODS.length && q.every(e => e.naturalWidth > 0) && new Set(q.map(e => e.src)).size === q.length; }, null, { timeout: 60000 }).then(() => true, () => false), 'each thing has its own picture');
+	await fits('the shop', ['.good', '#sbuy', '#sback', '#purse', '#shead h2', '#swho i']); await shot('2-shop');
+	await tapGood('crown'); say(await buy() === 'Crown: 17 more ★ needed', 'a thing that costs too much says how many more stars it takes', await buy()); await press('#sbuy'); await frames(page); say(await purse() === '★ 3' && await wears(0) === '{}', 'and cannot be bought'); await fits('its longest words', ['#sbuy']); await hears(t, ['#shop'], '2-shop-narrator'); say(!await page.locator('#stamp').isVisible(), 'the pushed time is out of the way');
+	await tapGood('party'); say(await buy() === 'Party hat: buy for ★ 3', 'picking a thing offers to buy it', await buy()); await press('#sbuy'); await frames(page); await shot('3-bought');
+	say(await purse() === '★ 0' && await wears(0) === '{"hat":"party"}' && await buy() === 'Party hat: take off', 'buying it pays for it and puts it on', [await purse(), await wears(0), await buy()].join());
+	await press('#sbuy'); await frames(page); say(await wears(0) === '{}' && await buy() === 'Party hat: put on' && await purse() === '★ 0', 'the same button takes it off'); await press('#sbuy'); await frames(page); say(await wears(0) === '{"hat":"party"}' && await purse() === '★ 0', 'and puts it back on for nothing');
+	await press('#swho i[data-i="2"]'); await frames(page); say(await buy() === 'Party hat: put on' && await wears(2) === '{}', 'the other robots own it too, and wear their own things'); await press('#sbuy'); await frames(page); say(await wears(2) === '{"hat":"party"}' && await wears(1) === '{}', 'Red can wear it while Blue does not');
+	await tapGood('fireworks'); say(await until(page, () => __game3d.S.players[2].out > 0), 'picking an explosion shows it'); await shot('4-boom'); say(await until(page, () => !__game3d.S.players[2].out), 'and the robot comes back');
+	say(await page.locator('#sback').textContent() === 'Next room', 'after a win the way out goes to the next room'); await press('#sback'); say(await at(page, 'play') && await roomShown(page) === 'Room 2 of 40', 'and it does');
+	await page.evaluate(() => __game3d.load(0, 0)); await win(page); say(!/star shop/.test(await page.locator('#rstats').textContent()) && !/Star shop/.test(await page.locator('#rpicks').textContent()), 'the same room again gives no more stars to spend');
+	await page.reload(); await page.waitForFunction(() => window.__game3d && !document.getElementById('loading'), null, { timeout: 30000 }); say(await wears(0) === '{"hat":"party"}' && await wears(2) === '{"hat":"party"}', 'the hats are still on the next time the game opens');
+	await press('#star'); say(await at(page, 'shop') && await page.locator('#sback').textContent() === 'Main menu', 'the menu opens the shop too'); if (lap) await page.keyboard.press('Escape'); else await page.goBack(); say(await at(page, 'menu'), lap ? 'Esc leaves it' : 'the back button leaves it');
+	if (lap) { // with keys, then with a controller
+		await page.keyboard.press('KeyG'); say(await at(page, 'shop'), 'G opens it'); const picked = () => page.evaluate(() => +document.querySelector('.good.sel').dataset.i), first = await picked(), key = async k => { await page.keyboard.press(k); await frames(page); };
+		await key('ArrowRight'); say(await picked() === (first + 1) % 25, 'the arrow keys go along the shelf'); await key('ArrowDown'); say(await picked() === (first + 6) % 25, 'and down a shelf'); const whom = () => page.evaluate(() => +document.querySelector('#swho .sel').dataset.i), was = await whom(); await key('KeyE'); say(await whom() === (was + 1) % 3, 'E goes to the next robot'); await key('KeyQ'); say(await whom() === was, 'Q goes back'); await key('Escape'); await at(page, 'menu');
+		await page.evaluate(q => { window.pads = [q]; }, LOOKS_LIKE_A_PAD); await frames(page); const push = async b => { await page.evaluate(b => { pads[0].buttons[b] = { pressed: true, value: 1 }; }, b); await frames(page); await page.evaluate(b => { pads[0].buttons[b] = { pressed: false, value: 0 }; }, b); await frames(page); };
+		await push(3); say(await at(page, 'shop'), 'Y opens it'); const from = await picked(); await push(15); say(await picked() === (from + 1) % 25, 'a controller goes along the shelf'); await push(5); say(await whom() === 1, 'RB goes to the next robot', String(await whom())); await push(4); await push(4); say(await whom() === 2, 'LB goes back');
+		await tapGood('party'); await push(0); say(await wears(2) === '{}', 'A takes the hat off'); await push(1); say(await at(page, 'menu'), 'B leaves');
+	}
+	await t.end();
 }
 
 async function fingers({ page, ctx }) { // real touches, one finger at a time

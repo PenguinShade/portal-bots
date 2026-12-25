@@ -111,6 +111,8 @@ Mark a room that explains something `teach: 'clock'` (or another key of `TEACH` 
 
 **Tess** (Testing, Evaluation and Sarcasm System) is the robot who runs the tests. She talks while you play and teases you about what just happened: a missed shot, a swim, a bomb, a friend who got home first. Her words show at the bottom of the screen too, so the game works with the sound off. Each of her jokes about a moment comes up once before any comes back, even if you close the game in between. She never gives hints. Narrator in Settings or the pause menu turns her off.
 
+**The star shop** (Y on a controller, G on a keyboard, or the button on the menu) sells hats, faces, things for the back, and funnier explosions for the stars you have found. Each star counts once, and what you buy fits all three robots. Nothing in it changes how the game plays. To add something, see the top of `3d/gear.js`.
+
 After a win you can go on to the next room, play the same one again (to get a missed star, say) or go to the main menu.
 
 The two halves of the mark in the middle of the screen light up when that portal would fit where you aim.
@@ -122,6 +124,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 | `3d/view.js` | The drawing |
 | `3d/touch.js` | The touch controls for phones and tablets |
 | `3d/game.js` | Menus, controllers, split screen, saved progress |
+| `3d/gear.js` | The star shop: what each thing costs and how it is built |
 | `3d/lines.js` | Everything Tess can say |
 | `3d/narrator.js` | When she says it, and her words on the screen |
 | `3d/voice/` | The recordings of her lines |
@@ -136,5 +139,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 `npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
 
 `node test/voice-3d.js` checks that each of Tess's lines has a recording of the same words. After changing a line, record it again: the top of `tools/record-voice.mjs` says how. Her voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 license), a free voice maker, with a robot effect added. The publish workflow runs this check too.
+
+`node test/gear-3d.js` checks that the star shop's prices fit the number of stars in the game. The publish workflow runs it.
 
 `npm run test:speed` times how long each 3D room takes to draw at 4K on your graphics card, with portals open. A screen that shows 60 pictures a second leaves 16.7 ms for each.
