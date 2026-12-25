@@ -357,7 +357,9 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	}
 
 	/* ---------- watchers ---------- */
-	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && ![...S.boxes.filter(b => b.pop <= 0), ...whole().filter(q => q !== p)].some(q => rayBox(w.eye, d, sub(q.p, q.h), add(q.p, q.h), l) < l); };
+	// What stops a watcher's light: a box, carried or not, or a robot. It counts as tall enough to cover the eye, so what is safe is exactly what the purple light doesn't reach (view.js draws it from this).
+	S.shades = w => [...S.boxes.filter(b => b.pop <= 0), ...whole()].filter(q => q.p[1] - q.h[1] < w.eye[1] + .5 && q.p[1] + q.h[1] > w.eye[1] - .35 && dot(sub(q.p, w.p), w.d) > 0).map(q => { const a = sub(q.p, q.h), b = add(q.p, q.h); a[1] = Math.min(a[1], q.held || q.player ? w.p[1] : a[1]); b[1] = Math.max(b[1], w.eye[1] + .25); return { q, a, b }; });
+	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && !S.shades(w).some(({ q, a, b }) => q !== p && rayBox(w.eye, d, a, b, l) < l); };
 	S.inLane = (w, p) => { const d = sub(p.p, w.p), t = dot(d, w.d), side = dot(d, [w.d[2], 0, -w.d[0]]); return t > .2 && t < 40 && Math.abs(side) < LANE + p.h[0] * .5 && p.p[1] - p.h[1] - w.p[1] < 2 && p.p[1] + p.h[1] - w.p[1] > .1; };
 	function blowUp(q, by, d) { ev('zap', { p: q.p.slice(), i: q.i, by, d, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; }
 	function watch(dt) {

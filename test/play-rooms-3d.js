@@ -403,6 +403,12 @@ never('1 Player 20: with the button held, the exit still needs the light blocked
 never('2 Players 21: with the first gate open, Blue still needs the second', without(COOP[20], 'green'), 2, [0, 1], 4, 1, 17);
 can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18], 'orange'), 2, [0, 1], 10, 7, 24);
 
+/* ---------- the purple light stops exactly where a box makes it safe ---------- */
+{ const G = game(SOLO[36], 1), S = G.S, p = G.P[0], x = S.boxes[0], w = S.watchers[0], wrong = []; let hid = 0; x.p = [4.9, 1.46, 13]; for (const low of [false, true]) for (let z = 6; z < 20; z += .37) for (let q = 3.1; q < 5.95; q += .23) {
+	p.h = low ? PB.LOW : PB.BODY; p.p = [q, 1 + p.h[1], z]; const dark = S.shades(w).some(({ q: o, a, b }) => { if (o === p) return false; let lo = 0, hi = 1; for (const i of [0, 2]) { const d = p.p[i] - w.eye[i] || 1e-9, m = (a[i] - w.eye[i]) / d, n = (b[i] - w.eye[i]) / d; lo = Math.max(lo, Math.min(m, n)); hi = Math.min(hi, Math.max(m, n)); } return lo < hi; }); // the same sum the picture does
+	S.events.length = 0; w.look = 0; w.who = null; const at = p.p.slice(); S.step(1e-4); if (dark) hid++; if (dark === (w.who === p)) wrong.push(at.map(v => v.toFixed(1)).join()); }
+check('behind a box the purple light is gone exactly where the watcher cannot see you', hid > 20 && !wrong.length, `${hid} hidden, wrong at ${wrong.slice(0, 6).join(' | ')}`); }
+
 /* ---------- nobody has to aim the mouse exactly ---------- */
 { const lost = []; for (const [x, to, one, two] of [[10.4, 11.9, 10.6, 8.4], [12.6, 11.1, 12.4, 6.6], [11, 12, 12.4, 8.4], [12.6, 11.5, 11.5, 6.6]]) {
 	const G = game(COOP[34], 2), S = G.S, [a, b] = G.P, m = S.boxes[0], say = why => lost.push(`from ${x} toward ${to}, portals at ${one} and ${two}: ${why}`); G.run(.2); b.p = [x, 1.8, 6.6]; m.p = [x, 1.4, 7.8]; if (!G.grab(b, m)) { say('no grab'); continue; } G.face(b, [to, 1.4, 10]); G.run(.5); G.put(b);
