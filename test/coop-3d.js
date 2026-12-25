@@ -1,19 +1,12 @@
 // Plays every 2 Players room of Portal Bots 3D without a browser, with and without the Sweeper, and checks that nothing skips the puzzle and that both players get tricky work.
 // Run: node test/coop-3d.js      Add part of a chapter's name (see CHAPTERS in 3d/rooms.js), such as bomb, to run only those rooms. The plays of the newer rooms are in test/coop/, one file for each chapter.
-const H = require('./robots-3d.js'), { PB, COOP, DT, game, check, need, tryIt, used, other, roles, reach, as, lines, water, sweeps, expert, done } = H, { sub, len, dot, norm } = PB.v;
+const H = require('./robots-3d.js'), { PB, COOP, DT, game, check, need, tryIt, used, other, roles, reach, as, lines, water, sweeps, expert, tricky, done } = H, { sub, len, dot, norm } = PB.v;
 const PARTS = [...new Set(COOP.map(r => r.part))], only = process.argv[2], rooms = only ? COOP.filter(r => r.part.includes(only) || r.name === only) : COOP; if (!rooms.length) throw Error('no such chapter or room: ' + only + '. Chapters: ' + PARTS.join(', '));
 const co = name => { const r = COOP.find(r => r.name === name); if (!r) throw Error('no 2 Players room is called ' + name); return rooms.includes(r) ? r : null; }; // null: not one of the rooms to run now, and every check below then skips it
 const [never, can] = [H.never, H.can].map(f => (title, def, ...q) => def && f(title, def, ...q)), [also, without, from] = [H.also, H.without, H.from].map(f => (def, ...q) => def && f(def, ...q));
 
 /* ---------- every room can be finished, and both robots do tricky things ---------- */
-// What counts as a tricky thing: a portal, picking up, setting down or throwing a box, a flight, a ride, a bounce, a crawl, being on a button for a friend.
-const plays = {}, work = {}, count = { portal: 1, lift: 1, throw: 1, 'set down': .5, flight: 1, ride: 1, bounce: 1, crouch: 1, button: .5 };
-function watch(S, name) {
-	const w = work[name] = { sum: [0, 0], did: [{}, {}] }, did = (i, what) => { w.did[i][what] = (w.did[i][what] || 0) + 1; if (what !== 'flight' || w.did[i][what] < 3) w.sum[i] += count[what]; }, push = S.events.push, step = S.step, was = S.players.map(() => ({}));
-	const by = (p, up) => S.players.findIndex(q => Math.hypot(q.p[0] - p[0], q.p[2] - p[2]) < 1 && Math.abs(q.p[1] - q.h[1] - p[1]) < up);
-	S.events.push = (...es) => { for (const e of es) { if (e.t === 'open') did(e.k[0] === 'b' ? 0 : 1, 'portal'); if (e.t === 'throw') did(e.i, 'throw'); if (e.t === 'ride' && e.i >= 0) did(e.i, 'ride'); if (e.t === 'pass' && e.i >= 0 && e.speed > 9) did(e.i, 'flight'); if (e.t === 'pad' && by(e.p, .6) >= 0) did(by(e.p, .6), 'bounce'); if (e.t === 'press' && by(e.p, .4) >= 0) did(by(e.p, .4), 'button'); } return push.apply(S.events, es); };
-	S.step = dt => { step(dt); S.players.forEach((p, i) => { const q = was[i]; if (p.hold && !q.hold) did(i, 'lift'); if (!p.hold && q.hold && !p.cool) did(i, 'set down'); if (p.low && !q.low) did(i, 'crouch'); q.hold = p.hold; q.low = p.low; }); };
-}
+const plays = {}, work = {}, watch = (S, name) => { work[name] = tricky(S); };
 // The play gets G (what the robots can do), Blue, Red and the room as it is now. In a room with swap: true, they, the portal names and the robot numbers are the ones from before the two robots traded places.
 const coop = (name, f) => {
 	const def = co(name); if (!def) return; f = plays[name] = tryIt(roles(def, f)); const G = game(def, 2); watch(G.S, name); G.run(.3); let why = ''; try { why = f(G, ...G.P, G.S) || ''; } catch (e) { why = e.stack; } if (!G.S.caught) G.run(.2);

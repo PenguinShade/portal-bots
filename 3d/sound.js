@@ -34,6 +34,7 @@ function boing(wait, vol) { // a spring let go: the note wobbles, and the wobble
 }
 function play(e) {
 	const t = e.t;
+	if (t === 'open' && e.zap) { const hi = '1b'.includes(e.k.slice(-1)); beep(hi ? 520 : 390, hi ? 1040 : 780, .18, 'triangle', .1); }
 	if (t === 'shot') e.ok ? beep(e.hi ? 520 : 390, e.hi ? 1040 : 780, .18, 'triangle', .13) : beep(180, 90, .15, 'square', .05);
 	if (t === 'pass') { const s = Math.min(30, e.speed || 0); beep(260 + s * 12, 620 + s * 26, .14, 'sine', .12); }
 	if (t === 'jump') beep(240, 420, .1, 'sine', .07);

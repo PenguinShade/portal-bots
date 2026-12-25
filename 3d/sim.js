@@ -76,7 +76,7 @@ function builder(size, shell) {
 
 /* ---------- the game ---------- */
 const MATE = { b: 'r', r: 'b', b1: 'b2', b2: 'b1', r1: 'r2', r2: 'r1' };
-const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, zap: false, toss: false, grab: false, ping: false, crouch: false }); // zap and toss: only in a battle
+const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, toss: false, grab: false, ping: false, crouch: false }); // in a battle, one and two stay true while they are held, and toss is what throws
 
 function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, comes after the robots
 	const b = builder(def.size, def.shell); def.build(b);
@@ -224,13 +224,13 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		p.last = k; p.flash = 1;
 		ev('shot', { from: hand, path: [...a.path.slice(0, -1), s ? s.c : a.hit.p], k, ok: !!s, i: p.i, hi: !n });
 		if (a.struck) { blowUp(a.struck, p.i, a.out); return false; }
-		if (!s) return false;
-		if (s.over) S.portals[s.over] = null;
-		S.portals[k] = { k, c: s.c, n: s.n, up: s.up, r: s.r, age: 0 }; S.shots++;
-		ev('open', { p: s.c, k, n: s.n });
-		return true;
+		if (s) open(k, s); return !!s;
 	}
 	S.shoot = shoot;
+	function open(k, s) { // s: where settle says it goes
+		if (s.over) S.portals[s.over] = null;
+		S.portals[k] = { k, c: s.c, n: s.n, up: s.up, r: s.r, age: 0 }; S.shots++; ev('open', { p: s.c, k, n: s.n, zap: !!S.duel });
+	}
 
 	/* ---------- what a body can bump into ---------- */
 	function hole(P) { // the opening behind a linked portal
@@ -382,8 +382,8 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	function point(q, how, by) { const D = S.duel, w = 1 - q.i; if (!D || S.winT) return; D.score[w]++; ev('point', { i: w, lost: q.i, how, own: by === q.i, score: D.score.slice() }); if (D.score[w] >= D.to) { D.won = w; S.winT = 1e-6; ev('win', { i: w }); } }
 	function beat(q, how, by, d) { if (q.out || q.safe > 0 || S.winT) return false; blowUp(q, by, d); point(q, how, by); return true; }
 	const fizz = (b, t) => { b.gone = true; ev(t || 'fizz', { p: b.p.slice(), i: b.i }); };
-	function zap(p) { const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); p.cool = COOL; p.safe = 0; p.flash = 1; S.balls.push({ i: p.i, p: e.p.slice(), was: e.p.slice(), d, age: 0, turns: 0, run: 0, off: qrot(e.q, [.24, -.24, -.3]) }); ev('pew', { p: e.p.slice(), i: p.i }); }
-	function stepBall(b, dt) { // straight on through glass, off mirrors and through portals. After its first turn it can hit whoever fired it, too
+	function zap(p, n) { const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); p.last = p.keys[n]; p.cool = COOL; p.safe = 0; p.flash = 1; S.balls.push({ i: p.i, k: p.last, p: e.p.slice(), was: e.p.slice(), d, age: 0, turns: 0, run: 0, off: qrot(e.q, [.24, -.24, -.3]) }); ev('pew', { p: e.p.slice(), i: p.i }); }
+	function stepBall(b, dt) { // straight on through glass, off mirrors and through portals, until it opens its own portal on a light wall. After its first turn it can hit whoever fired it, too
 		b.was = b.p.slice(); b.age += dt; b.turned = false; if (b.age > 3) { fizz(b); return; } let left = ZAP * dt;
 		for (let n = 0; n < 6 && left > 1e-6; n++) {
 			const h = cast(b.p, b.d, left, opaque), fat = [.16, .12, .16]; let t = h.t, who = null, box = null;
@@ -395,7 +395,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 			if (h.gate) { fizz(b); return; } if (!h.hit) return;
 			if (cell(...h.cell) === MIRROR) { b.d = b.d.map((v, k) => h.n[k] ? -v : v); b.p = add(b.p, mul(h.n, 1e-3)); b.turned = true; b.turns++; b.run = 0; ev('ricochet', { p: b.p.slice(), i: b.i }); if (b.turns > 8) { fizz(b); return; } continue; }
 			let next = null; for (const k in S.portals) { const A = S.portals[k], B = linked(k); if (!A || !B || dot(A.n, h.n) < .5) continue; const q = sub(b.p, A.c); if (Math.abs(dot(q, A.n)) < .05 && Math.abs(dot(q, A.r)) < PW && Math.abs(dot(q, A.up)) < PH) next = [A, B]; }
-			if (!next || b.turns > 8) { fizz(b); return; } b.p = add(S.through(next[0], next[1], b.p), mul(next[1].n, .01)); b.d = S.throughDir(next[0], next[1], b.d); b.turned = true; b.turns++; b.run = 0; ev('hop', { p: b.p.slice(), i: b.i });
+			if (!next || b.turns > 8) { const s = !next && cell(...h.cell) === WHITE ? settle(b.p, h.n, b.d, b.k) : null; if (s) { open(b.k, s); b.gone = true; } else fizz(b); return; } b.p = add(S.through(next[0], next[1], b.p), mul(next[1].n, .01)); b.d = S.throughDir(next[0], next[1], b.d); b.turned = true; b.turns++; b.run = 0; ev('hop', { p: b.p.slice(), i: b.i });
 		}
 	}
 	function stepDuel(dt, fell) { // fell: how fast each robot was moving before this step
@@ -481,9 +481,8 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		p.tilt = qease(p.tilt, 1 - Math.exp(-dt * 7)); const ek = Math.exp(-dt * 9);
 		p.eye = add(top, mul(sub(p.eye, top), ek));
 		p.flash = Math.max(0, p.flash - dt * 4); p.air = Math.max(0, p.air - dt); p.safe = Math.max(0, p.safe - dt); p.cool = Math.max(0, p.cool - dt);
-		if (I.zap && S.duel && !p.hold && !p.cool) zap(p);
-		if (p.hold) { if (I.one || I.two || I.toss) drop(p, true); else if (I.grab) drop(p); }
-		else { if (I.one) shoot(p, 0); if (I.two) shoot(p, 1); if (I.grab) grab(p); }
+		if (p.hold) { if (S.duel ? I.toss : I.one || I.two) drop(p, true); else if (I.grab) drop(p); }
+		else { if (!S.duel) { if (I.one) shoot(p, 0); if (I.two) shoot(p, 1); } else if ((I.one || I.two) && !p.cool) zap(p, I.one && I.two ? +(p.last === p.keys[0]) : I.one ? 0 : 1); if (I.grab) grab(p); }
 		if (I.ping) { const a = S.aim(p); S.pings = S.pings.filter(q => q.i !== p.i); S.pings.push({ i: p.i, p: add(a.hit.p, mul(a.hit.n, .05)), t: 6 }); ev('ping', { i: p.i }); }
 		let m = Math.hypot(I.mx, I.mz); const sc = m > 1 ? 1 / m : 1; m = Math.min(1, m);
 		const wish = qrot(qaxis(0, 1, 0, p.yaw), [I.mx * sc, 0, -I.mz * sc]);
@@ -665,7 +664,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		for (const q of R.pads) q.t = Math.max(0, (q.t || 0) - dt * 3);
 		S.pings = S.pings.filter(q => (q.t -= dt) > 0);
 		const D = S.duel; if (D && D.wait > 0) { const n = Math.ceil(D.wait); if (D.wait === WAIT) ev('count', { n }); D.wait = Math.max(0, D.wait - dt); if (Math.ceil(D.wait) !== n) ev(D.wait ? 'count' : 'go', { n: n - 1 }); for (const p of S.players) p.in = blank(); }
-		const fell = S.players.map(p => p.v.slice()); streams(); for (const p of S.players) { stepPlayer(p, dt); Object.assign(p.in, { jump: false, one: false, two: false, zap: false, toss: false, grab: false, ping: false }); }
+		const fell = S.players.map(p => p.v.slice()); streams(); for (const p of S.players) { stepPlayer(p, dt); Object.assign(p.in, { jump: false, one: false, two: false, toss: false, grab: false, ping: false }); }
 		for (const b of S.boxes) stepBox(b, dt); if (D) stepDuel(dt, fell);
 		light(); if (S.watchers.length) watch(dt);
 		const on = {};

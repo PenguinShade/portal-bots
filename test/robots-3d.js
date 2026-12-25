@@ -148,5 +148,16 @@ function expert(list, n, mode, plays, care, led) {
 	check(mode + 'rooms: every one can be finished with the Sweeper about', !lost.length, lost.join(', '));
 }
 
+/* ---------- how much a room asks of its players ---------- */
+// What counts as a tricky thing: a portal, picking up, setting down or throwing a box, a flight, a ride, a bounce, a crawl, being on a button. A third flight in one room and more don't count: that is a loop.
+const TRICKY = { portal: 1, lift: 1, throw: 1, 'set down': .5, flight: 1, ride: 1, bounce: 1, crouch: 1, button: .5 };
+function tricky(S) { // counts them for each robot while the room is played
+	const w = { sum: S.players.map(() => 0), did: S.players.map(() => ({})) }, did = (i, what) => { w.did[i][what] = (w.did[i][what] || 0) + 1; if (what !== 'flight' || w.did[i][what] < 3) w.sum[i] += TRICKY[what]; }, push = S.events.push, step = S.step, was = S.players.map(() => ({}));
+	const by = (p, up) => S.players.findIndex(q => Math.hypot(q.p[0] - p[0], q.p[2] - p[2]) < 1 && Math.abs(q.p[1] - q.h[1] - p[1]) < up);
+	S.events.push = (...es) => { for (const e of es) { if (e.t === 'open') did(S.players.length > 1 && e.k[0] === 'r' ? 1 : 0, 'portal'); if (e.t === 'throw') did(e.i, 'throw'); if (e.t === 'ride' && e.i >= 0) did(e.i, 'ride'); if (e.t === 'pass' && e.i >= 0 && e.speed > 9) did(e.i, 'flight'); if (e.t === 'pad' && by(e.p, .6) >= 0) did(by(e.p, .6), 'bounce'); if (e.t === 'press' && by(e.p, .4) >= 0) did(by(e.p, .4), 'button'); } return push.apply(S.events, es); };
+	S.step = dt => { step(dt); S.players.forEach((p, i) => { const q = was[i]; if (p.hold && !q.hold) did(i, 'lift'); if (!p.hold && q.hold && !p.cool) did(i, 'set down'); if (p.low && !q.low) did(i, 'crouch'); q.hold = p.hold; q.low = p.low; }); };
+	return w;
+}
+
 const done = () => { console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0); };
-module.exports = { PB, SOLO, COOP, DT, game, reach, check, need, tryIt, used, other, roles, as, never, can, also, without, from, lines, water, sweeps, expert, done };
+module.exports = { PB, SOLO, COOP, DT, game, reach, check, need, tryIt, used, other, roles, as, never, can, also, without, from, lines, water, sweeps, expert, tricky, done };

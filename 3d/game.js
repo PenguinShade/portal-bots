@@ -14,25 +14,25 @@ let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT 
 const pick = SETS.map((s, i) => { const was = store.get('room-' + i, 0); if (i === 1 && typeof was === 'number') return 0; /* from before the 2 Players rooms got their new order */ const at = v.clamp(typeof was === 'string' ? s.findIndex(r => r.name === was) : was, 0, s.length - 1), fresh = s.findIndex(r => !store.get('best-' + i + '-' + r.name, null)); return !at && fresh > 0 ? fresh : at; }); // whoever finished every room there was starts at the first new one
 
 /* ---------- input ---------- */
-const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false, held: false }, turn2 = 0, ui = {}; // turn2: which of the two portals the mouse makes next in a battle, where the other button zaps
+const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false, held: {} }, ui = {};
 const locked = () => document.pointerLockElement === cv;
 const lock = () => { if (TOUCH.on || set.swap && mode && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
 addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); usesPad = false; if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('mousemove', e => { if (locked() && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { mouse.x += e.movementX; mouse.y += e.movementY; } /* browsers can send one huge jump when they catch the mouse */ });
-cv.addEventListener('mousedown', e => { SND.wake(); usesPad = false; if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = mouse.held = true; if (e.button === 2) mouse.two = true; }); addEventListener('mouseup', e => { if (e.button === 0) mouse.held = false; });
+cv.addEventListener('mousedown', e => { SND.wake(); usesPad = false; if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; mouse.held[e.button] = true; }); addEventListener('mouseup', e => { mouse.held[e.button] = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (!locked() && hadLock && screen === 'play') openPause(); hadLock = locked(); });
 for (const t of ['pointerdown', 'pointerup']) addEventListener(t, () => SND.wake()); // phones allow sound only once the finger lifts
 const touching = () => TOUCH.on && (mode === 0 || pads.length < 2); // with two controllers nobody needs the screen
 
 function readPad(gp, dt) {
-	const was = prev[gp.index] || { b: [], x: 0, y: 0, full: 0 }, b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4)), edge = i => b(i) && !was.b[i];
+	const was = prev[gp.index] || { b: [], x: 0, y: 0, full: 0 }, b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4)), edge = i => b(i) && !was.b[i], hit = i => S?.duel ? b(i) : edge(i); // in a battle, a trigger you hold keeps zapping
 	const stick = (x, y, dead) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0, 0]; const k = Math.min(1, (m - dead) / (.95 - dead)); return [x / m * k, y / m * k, k]; };
 	const [mx, my] = stick(gp.axes[0] || 0, gp.axes[1] || 0, .16), [lx, ly, lm] = stick(gp.axes[2] || 0, gp.axes[3] || 0, .12);
 	const full = lm > .96 ? Math.min(.5, was.full + dt) : 0, turn = Math.pow(lm, 1.1) * (1 + full * .8) * dt; // fine near the middle, faster when held at the edge
-	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: edge(4) || !S?.duel && edge(6), two: edge(5) || !S?.duel && edge(7), zap: b(6) || b(7), toss: edge(6) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11), duck: edge(1), low: false };
+	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: hit(4) || hit(6), two: hit(5) || hit(7), toss: edge(4) || edge(5) || edge(6) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11), duck: edge(1), low: false };
 	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
 	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
 	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.shop = true; if (edge(2)) ui.expert = true; if (edge(4)) ui.turn = -1; if (edge(5)) ui.turn = 1;
@@ -41,17 +41,17 @@ function readPad(gp, dt) {
 	return o;
 }
 function readKeys(dt) {
-	const duel = !!(S && S.duel), shot = duel && mouse.two; if (shot) turn2 = 1 - turn2;
+	const duel = !!(S && S.duel) && screen === 'play';
 	const k = (...a) => a.some(q => keys[q]) ? 1 : 0, p = (...a) => a.some(q => pressed.includes(q)), m = locked() ? .0022 : 0;
-	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: !duel && mouse.one || shot && turn2 === 1 || p('KeyZ', 'KeyQ'), two: !duel && mouse.two || shot && turn2 === 0 || p('KeyX'), zap: mouse.one || mouse.held && locked() || !!k('KeyF') || p('KeyF'), toss: mouse.one || p('KeyF'), grab: p('KeyE'), ping: p('KeyV'), duck: false, low: !!k('KeyC', 'ShiftLeft', 'ShiftRight') };
+	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: mouse.one || p('KeyZ', 'KeyQ') || duel && (mouse.held[0] && locked() || !!k('KeyZ', 'KeyQ')), two: mouse.two || p('KeyX') || duel && (mouse.held[2] && locked() || !!k('KeyX')), toss: mouse.one || mouse.two || p('KeyZ', 'KeyQ', 'KeyX'), grab: p('KeyE'), ping: p('KeyV'), duck: false, low: !!k('KeyC', 'ShiftLeft', 'ShiftRight') };
 	if (p('ArrowLeft', 'KeyA')) ui.left = true; if (p('ArrowRight', 'KeyD')) ui.right = true; if (p('ArrowUp', 'KeyW')) ui.up = true; if (p('ArrowDown', 'KeyS')) ui.down = true;
 	if (p('Enter', 'Space')) ui.ok = true; if (p('Escape')) ui.back = ui.esc = true; if (p('KeyT')) ui.hints = true; if (p('KeyB')) ui.expert = true; if (p('KeyR')) ui.again = true; if (p('KeyM')) ui.music = true; if (p('KeyG')) ui.shop = true; if (p('KeyQ')) ui.turn = -1; if (p('KeyE', 'Tab')) ui.turn = 1; if (p('KeyP')) ui.start = true;
 	if (p('BracketRight')) ui.skip = 1; if (p('BracketLeft')) ui.skip = -1;
 	mouse = { x: 0, y: 0, one: false, two: false, held: mouse.held }; pressed = [];
 	return o;
 }
-const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, zap: a.zap || b.zap, toss: a.toss || b.toss, grab: a.grab || b.grab, ping: a.ping || b.ping, duck: a.duck || b.duck, low: a.low || b.low });
-const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, zap: false, toss: false, grab: false, ping: false, duck: false, low: false });
+const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, toss: a.toss || b.toss, grab: a.grab || b.grab, ping: a.ping || b.ping, duck: a.duck || b.duck, low: a.low || b.low });
+const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, toss: false, grab: false, ping: false, duck: false, low: false });
 const ducked = [false, false]; // a controller or the screen turns crouching on and off; a key holds it
 let owner = [[], []], usesPad = false; // which controllers each robot listens to, and whether the last thing touched was a controller
 function readAll(dt) {
@@ -84,7 +84,7 @@ function frames() { // where each robot's picture goes, in page pixels
 function layout() {
 	const f = frames(), two = f.length > 1, on = screen !== 'menu' && screen !== 'shop'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
 	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
-	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); $('touch').classList.toggle('duel', !!(S && S.duel)); $('score').classList.toggle('on', !!(S && S.duel) && screen === 'play'); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); TOUCH.duel = !!(S && S.duel); $('score').classList.toggle('on', !!(S && S.duel) && screen === 'play'); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
 }
 const views = []; // what each robot's picture was drawn from, for pointTo
 function pointTo(i) { // where on this player's half to put an arrow toward the friend's marker, from the middle in pixels. Nothing when the marker is in the picture
@@ -103,7 +103,7 @@ function hud() {
 	S.players.forEach((p, i) => {
 		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.classList.toggle('safe', !!S.duel && p.safe > 0 && !p.out); h.querySelector('.cross').style.opacity = p.out ? 0 : full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
-		if (!i && touching()) { if (S.duel) write($('tzap'), full ? 'Throw' : 'Zap'); ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb && !b.mouse) ? 'Box' : light.some(b => b.mouse) ? 'Mouse' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
+		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : S.duel ? 'Zap' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb && !b.mouse) ? 'Box' : light.some(b => b.mouse) ? 'Mouse' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
 		const t = S.blown, reach = t ? view.reaches(v.len(v.sub(p.p, B.box.p))) : 0; h.querySelector('.flash').style.opacity = t ? Math.max(.5 - t * 6, Math.min(.92, Math.max(0, t - reach + .06) * 9) * Math.max(0, 1 - Math.max(0, t - reach - .12) * 1.15)) : 0; // a blink when it goes off, and then the fire, when it gets here
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
 		howTo(i, p);
@@ -134,7 +134,7 @@ const TEACH = {
 	watcher2: '<b>New: the watcher.</b> It zaps you in the purple light. Behind a box you carry (pick it up with {the Box button|X|E}) or behind your friend the purple stops, and you are safe',
 	behind: '<b>Watchers can\'t see behind them.</b> A box in the back knocks one over, and so does landing on its head',
 	sweeper: '<b>Watch out for the Sweeper!</b> It thinks you\'re trash, so don\'t let it touch you. It sweeps up portals it rolls through, too',
-	duel: '{Tap or hold <b>Zap</b> to fire|<b>Triggers</b> zap|<b>Left click</b> zaps}. {The other two make|<b>LB</b> and <b>RB</b> make|<b>Right click</b> makes} portals. First to 5 wins',
+	duel: 'Both {<b>Zap</b> buttons|<b>triggers</b>|<b>mouse buttons</b>} zap, and make portals on light walls. First to 5 wins',
 	dazzle: '<b>Light blinds a watcher.</b> Shine it in its eyes, and don\'t step in the way of it',
 };
 const teachOf = k => mode && TEACH[k + 2] || TEACH[k]; // some things are worded differently for two
@@ -158,8 +158,8 @@ function drawMenu() {
 	$('say').innerHTML = (sel && !n ? `${CARDS[sel][0]} needs at least one controller. Press a button on it to wake it up.` : `${sel > 1 ? r.name : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''}${r.part ? ` (${PARTS[r.part]})` : ''}`} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
 	const keyboard = !n || sel && n === 1; // only what somebody is about to use
 	$('keys').innerHTML = [
-		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, ' + (sel > 1 ? 'triggers zap, LB and RB make portals' : 'triggers shoot portals') + ', B crouches, X picks up',
-		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, ' + (sel > 1 ? 'left click zaps, right click makes portals' : 'left and right click shoot portals') + ', C crouches, E picks up',
+		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, ' + (sel > 1 ? 'triggers zap, and a zap opens a portal on a light wall' : 'triggers shoot portals') + ', B crouches, X picks up',
+		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, ' + (sel > 1 ? 'left and right click zap, and a zap opens a portal on a light wall' : 'left and right click shoot portals') + ', C crouches, E picks up',
 		n ? 'Left stick picks a game and a room, A starts it, Y opens the star shop, X turns expert mode on or off, Start opens settings' : 'Arrow keys pick a game and a room, Enter starts it, G opens the star shop, B turns expert mode on or off, P opens settings',
 	].filter(Boolean).join('<br>');
 }
@@ -303,7 +303,7 @@ function tick(dt) {
 		if (ui.start || ui.esc && !locked()) { openPause(); return; }
 		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } if (pads.length !== pad0) { pad0 = pads.length; layout(); }
 		if (ui.again) { load(room, true); return; } if (ui.skip) { load(room + ui.skip); return; }
-		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'zap', 'toss', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
+		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'toss', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
 		roomT += dt; if (S.sweeper) meet += dt;
 	}
 	if (screen === 'shop') { shopTick(dt); if (screen !== 'shop') return; }
