@@ -106,7 +106,7 @@ function hud() {
 const threw = [false, false];
 function howToThrow(i, p) {
 	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), on = !!p.hold && !!def.throws && !threw[i] && !S.winT && !S.blown && (def === SETS[mode].find(q => q.throws) || !store.get('threw', false)); e.classList.toggle('on', on); if (!on) return;
-	const it = p.hold.bomb ? 'the bomb' : 'the box', pad = owner[i].length > 0 && (mode === 1 || usesPad), t = !i && touching() ? `Tap <b>Throw</b> to throw ${it}. Drop puts it down` : pad ? `<b>Left or right trigger</b> throws ${it}. X puts it down` : `<b>Left or right click</b> throws ${it}. E puts it down`; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
+	const it = p.hold.bomb ? 'the bomb' : 'the box', pad = owner[i].length > 0 && (mode === 1 || usesPad), t = !i && touching() ? `Tap <b>Throw</b> to throw ${it}` : pad ? `<b>Left or right trigger</b> throws ${it}. X puts it down` : `<b>Left or right click</b> throws ${it}. E puts it down`; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
 }
 
 /* ---------- menus ---------- */

@@ -97,7 +97,7 @@
 	#tpause::before { content: ''; position: absolute; left: 21px; top: 12px; width: 14px; height: 16px; border: solid #fff; border-width: 0 5px; }
 	body.touch #top { padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
 	body.touch #fuse { left: calc(50% + 38px); top: calc(5px + env(safe-area-inset-top)); transform: none; animation: none; font-size: 21px; } body.touch #fuse.on ~ #hint { top: calc(50px + env(safe-area-inset-top)); }
-	body.touch .hud .tip { max-width: calc(100% - 340px); font-size: 15px; } @media (orientation: portrait) { body.touch .hud .tip { max-width: 94%; } }
+	body.touch .hud .tip { top: auto; bottom: calc(50% + 34px); max-width: min(94%, 260px); font-size: 15px; } @media (orientation: landscape) { body.touch #h1 .tip { left: 8px; transform: none; max-width: calc(100% - 118px); } } /* above the mark in the middle, clear of the narrator and the buttons, which lie over player 2's half */
 	body.touch #talk { bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 390px); font-size: 15px; } @media (orientation: portrait) { body.touch #talk { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } body.touch #touch.on ~ #talk { bottom: calc(256px + env(safe-area-inset-bottom)); } } /* between the thumbs, or above them */
 	body.touch .panel { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 	body.touch .corner { bottom: calc(24px + env(safe-area-inset-bottom)); padding: 11px 14px; }
