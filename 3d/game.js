@@ -6,9 +6,9 @@ let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefine
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
 const store = { get(k, d) { try { const q = localStorage.getItem('portalbots3d-' + k); return q == null ? d : JSON.parse(q); } catch (e) { return d; } }, set(k, q) { try { localStorage.setItem('portalbots3d-' + k, JSON.stringify(q)); } catch (e) {} } };
-const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, songs: 'all', voice: true, swap: false, expert: false }, store.get('settings', {}));
+const set = Object.assign({ look: [5, 5], flip: [false, false], split: 'side', hints: false, music: true, songs: 'all', volume: 5, voice: true, swap: false, expert: false }, store.get('settings', {}));
 const save = () => store.set('settings', set);
-SND.music.on = set.music; SND.music.pick = set.songs; TESS.on = set.voice;
+SND.music.on = set.music; SND.music.pick = set.songs; SND.music.volume = set.volume; TESS.on = set.voice;
 
 let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT = 0, sel = 0, rowSel = 0, from = 'menu', pads = [], pad0 = 0;
 const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)));
@@ -91,23 +91,26 @@ function hud() {
 	const B = S.bomb, ticking = !!B && B.on && !S.winT && !S.blown, left = B ? Math.ceil(B.left) : 0; $('fuse').classList.toggle('on', ticking); $('fuse').classList.toggle('hurry', ticking && left <= 10); if (ticking) write($('fuse').lastChild, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
 	const light = S.boxes.filter(b => !b.fixed); // what a robot can pick up here
 	S.players.forEach((p, i) => {
-		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = full ? .35 : 1;
+		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = p.out ? 0 : full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
 		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb) ? 'Box' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
 		const t = S.blown, reach = t ? view.reaches(v.len(v.sub(p.p, B.box.p))) : 0; h.querySelector('.flash').style.opacity = t ? Math.max(.5 - t * 6, Math.min(.92, Math.max(0, t - reach + .06) * 9) * Math.max(0, 1 - Math.max(0, t - reach - .12) * 1.15)) : 0; // a blink when it goes off, and then the fire, when it gets here
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
-		howToThrow(i, p);
-		const b = S.bear, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
+		howTo(i, p);
+		const b = S.bear, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && !p.out && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
 		near.classList.toggle('on', !!warn); if (warn) near.style.transform = `translate(${(Math.sin(side) * 118).toFixed(1)}px, ${(-Math.cos(side) * 118).toFixed(1)}px) scale(${(1.5 - far * .08).toFixed(2)})`; // the bear's face on a ring round the middle: up is ahead, down is behind you
 	});
 }
 
-// How to throw, for a player who has just picked something up in a room that needs a throw. It shows in the first such room of each game, and in a later one for anybody who has never thrown. It goes once they throw.
-const threw = [false, false];
-function howToThrow(i, p) {
-	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), on = !!p.hold && !!def.throws && !threw[i] && !S.winT && !S.blown && (def === SETS[mode].find(q => q.throws) || !store.get('threw', false)); e.classList.toggle('on', on); if (!on) return;
-	const it = p.hold.bomb ? 'the bomb' : 'the box', pad = owner[i].length > 0 && (mode === 1 || usesPad), t = !i && touching() ? `Tap <b>Throw</b> to throw ${it}` : pad ? `<b>Left or right trigger</b> throws ${it}. X puts it down` : `<b>Left or right click</b> throws ${it}. E puts it down`; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
+// How to throw or crouch, for each player in a room that needs it (throws or ducks in rooms.js). It shows in the first such room of each game, and in a later one until somebody has done it on this device. It goes once that player has done it.
+const did = { throws: [false, false], ducks: [false, false] };
+function howTo(i, p) {
+	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), due = k => !!def[k] && !did[k][i] && (def === SETS[mode].find(q => q[k]) || !store.get('did-' + k, false)), over = S.winT || S.blown || S.caught || p.out;
+	if (p.low && def.ducks) didIt('ducks', i); const k = over ? null : p.hold ? due('throws') && 'throws' : due('ducks') && roomT < 40 && 'ducks'; e.classList.toggle('on', !!k); if (!k) return;
+	const it = p.hold && p.hold.bomb ? 'the bomb' : 'the box', by = !i && touching() ? 0 : owner[i].length > 0 && (mode === 1 || usesPad) ? 1 : 2;
+	const t = (k === 'throws' ? [`Tap <b>Throw</b> to throw ${it}`, `<b>Left or right trigger</b> throws ${it}. X puts it down`, `<b>Left or right click</b> throws ${it}. E puts it down`] : ['Tap <b>Crouch</b> to get down low. Tap it again to stand up', '<b>B</b> crouches. Press it again to stand up', 'Hold <b>C</b> or <b>Shift</b> to crouch'])[by]; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
 }
+function didIt(k, i) { if (!did[k][i]) { did[k][i] = true; store.set('did-' + k, true); } }
 
 /* ---------- menus ---------- */
 const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
@@ -149,7 +152,7 @@ function rows() {
 	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
 	out.push(['Expert mode', set.expert ? 'a bear chases you' : 'off', null, toggleExpert]);
-	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? TUNES[set.songs] : 'off', null, pickMusic], ['Narrator', set.voice ? 'on' : 'off', null, () => { TESS.on = set.voice = !set.voice; }]);
+	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? TUNES[set.songs] : 'off', null, pickMusic], ...(set.music ? [['Music volume', `<span class="step"><i data-d="-1">−</i>${set.volume}<i data-d="1">+</i></span>`, null, d => { SND.music.volume = set.volume = v.clamp(set.volume + d, 1, 10); SND.music.playing = true; }]] : []), ['Narrator', set.voice ? 'on' : 'off', null, () => { TESS.on = set.voice = !set.voice; }]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
 	return out;
 }
@@ -171,7 +174,7 @@ document.addEventListener('fullscreenchange', () => { $('fs').textContent = docu
 
 /* ---------- rooms ---------- */
 let met = false; // whether she has said hello since the page opened
-function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (was !== SETS[mode][room]) threw.fill(false); if (!met) { met = true; store.set('met-tess', true); } }
+function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); for (const e of document.querySelectorAll('.tip')) e.classList.remove('on'); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (was !== SETS[mode][room]) for (const k in did) did[k].fill(false); if (!met) { met = true; store.set('met-tess', true); } }
 function begin() {
 	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
 	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
@@ -243,19 +246,23 @@ function tick(dt) {
 	const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n; i++) S.step(dt / n);
 	for (const e of S.events) {
 		view.fx(e); SND.play(e); if (screen === 'play') TESS.hear(e);
-		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if ((e.t === 'splash' || e.t === 'zap') && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'caught') rumble(e.i, 1, 500);
+		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if (e.t === 'splash' && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'zap') rumble(e.i, 1, 600); if (e.t === 'caught') rumble(e.i, 1, 500);
 		if (e.t === 'boom') S.players.forEach((p, i) => { rumble(i, 1, 1200); tell(i, 'Boom! Too late', 3); }); if (e.t === 'fuse') S.players.forEach((p, i) => tell(i, 'Get home before the bomb goes off!', 3)); if (e.t === 'tick' && e.left <= 5) S.players.forEach((p, i) => rumble(i, .25, 70));
-		if (e.t === 'throw') { if (SETS[mode][room].throws && !threw[e.i]) store.set('threw', true); threw[e.i] = true; }
-		if (e.t === 'zap') tell(e.i, 'Zapped! That shot bounced off a mirror', 2.6); if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
+		if (e.t === 'throw' && SETS[mode][room].throws) didIt('throws', e.i);
+		if (e.t === 'zap') { if (e.by === e.i) tell(e.i, 'Kaboom! Your shot bounced off a mirror and hit you', 3); else { tell(e.i, 'Your friend blew you to bits!', 3); tell(e.by, 'You blew up your friend!', 3); } } if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
 	}
 	if (S.bear && Math.floor(S.bear.walk / .4) !== paws) { paws = Math.floor(S.bear.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.bear.p)))) / 10; if (near > 0) SND.play({ t: 'paw', near }); }
 	S.events.length = 0; TESS.tick(dt, screen === 'play' ? S : null); SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
 	if (S.winT > .9 && screen === 'play') finish();
 }
+function wreck(p, dt) { // a robot in pieces sees them fly from a step back, on the side with the most room
+	if (!p.cam) { let best = 0; for (const a of [0, .7, -.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) { const y = p.yaw + a, d = v.norm([Math.sin(y), .42, Math.cos(y)]), t = Math.min(2.9, S.cast(p.p, d, 3.2, S.hard).t - .3); if (t > best + .4) { best = t; p.cam = { d, far: t, t: 0 }; } } p.cam = p.cam || { d: [0, 1, 0], far: .5, t: 0 }; }
+	const c = p.cam; c.t += dt; const pos = v.add(p.p, v.mul(c.d, c.far * (1 - .75 * Math.exp(-c.t * 6)))), to = v.sub(v.add(p.p, [0, .15, 0]), pos); return { who: null, pos, quat: v.qlook(Math.atan2(-to[0], -to[2]), Math.atan2(to[1], Math.hypot(to[0], to[2]))), fov: 74 };
+}
 function draw(dt) {
 	view.sync(dt, time); const H = innerHeight;
 	if (screen === 'menu' || S === demo) { const a = time * .1, pos = [9.5 + Math.sin(a) * 6.2, 8.2 + Math.sin(a * .7) * .8, 11 + Math.cos(a) * 6.5], to = v.sub([9.5, 5, 7.5], pos); view.draw([{ x: 0, y: 0, w: innerWidth, h: H, fov: 64, who: null, pos, quat: v.qlook(Math.atan2(-to[0], -to[2]), Math.atan2(to[1], Math.hypot(to[0], to[2]))) }], H); return; }
-	const f = frames(), shake = S.blown ? .055 * Math.exp(-S.blown * 1.5) : 0; S.players.forEach((p, i) => { const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: shake ? v.qmul(e.q, v.qmul(v.qaxis(0, 0, 1, shake * Math.sin(time * 61 + i)), v.qaxis(1, .6, 0, shake * Math.sin(time * 47)))) : e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
+	const f = frames(), shake = S.blown ? .055 * Math.exp(-S.blown * 1.5) : 0; S.players.forEach((p, i) => { if (p.out) { Object.assign(f[i], wreck(p, dt)); return; } p.cam = null; const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: shake ? v.qmul(e.q, v.qmul(v.qaxis(0, 0, 1, shake * Math.sin(time * 61 + i)), v.qaxis(1, .6, 0, shake * Math.sin(time * 47)))) : e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
 	view.draw(f, H); hud();
 }
 const steady = { gaps: [], good: 0, beat: 0, helps: false, trial: null }; // beat: the time between pictures on a screen slower than 60 a second, such as a wireless HDMI box at 30

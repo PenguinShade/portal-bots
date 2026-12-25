@@ -109,6 +109,7 @@
 	body.touch .list { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 	body.touch .row { min-height: 44px; align-items: center; font-size: 15px; gap: 8px; }
 	body.touch .row.sel { border-color: transparent; background: #283248e8; }
+	@media (orientation: landscape) { body.touch #pause.on ~ #fs { bottom: auto; top: max(10px, env(safe-area-inset-top)); background: #46536f; } } /* the list fills the height here */
 	body.touch .step i { width: 38px; line-height: 34px; }
 	body.touch #pause .keys, body.touch #rkeys { display: none; }
 	body.touch #menu { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }

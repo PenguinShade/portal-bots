@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 const LOUD = .155, HALF = .5, hz = m => 440 * Math.pow(2, (m - 69) / 12), some = (a, b) => a + Math.random() * (b - a), one = q => q[Math.floor(Math.random() * q.length)];
-const M = { on: true, playing: false, pick: 'all', now: null, i: 0, at: 0 }; // pick: 'all', 'ambient' or 'beats'. now: the song, i: its next step, at: when that step sounds
+const M = { get level() { return out ? out.gain.value : 0; }, on: true, volume: 5, playing: false, pick: 'all', now: null, i: 0, at: 0 }; // volume: 1 to 10, where 5 is as it was written. pick: 'all', 'ambient' or 'beats'. now: the song, i: its next step, at: when that step sounds
 let ac = null, out = null, room = null, hiss = null, bus = null, echo = null, drums = null; // bus: where this song's sounds go, so it can fade out while the next one starts. drums: the way there for the drums, through the distortion and their own echo
 function noise(s) { const b = ac.createBuffer(1, ac.sampleRate * s, ac.sampleRate), ch = b.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return b; }
 function make(gain, ...to) { const g = ac.createGain(); g.gain.value = gain; for (const q of to) g.connect(q); return g; }
@@ -88,7 +88,7 @@ const fits = s => M.pick === 'all' || s.kind === M.pick;
 function next() { let n = M.now ? SONGS.indexOf(M.now) : M.pick === 'beats' ? 0 : SONGS.length - 1; do n = (n + 1) % SONGS.length; while (!fits(SONGS[n])); begin(n); } // the first song is the quiet one
 function tick() {
 	ac = SND.ac; if (!ac || ac.state !== 'running') return; if (!out) setup();
-	const now = ac.currentTime, on = M.on && M.playing; out.gain.setTargetAtTime(on ? SND.speaking ? LOUD * HALF : LOUD : 0, now, on ? .5 : .15); if (!on) return; // it steps back while she talks
+	const now = ac.currentTime, on = M.on && M.playing; out.gain.setTargetAtTime(on ? LOUD * Math.pow(M.volume / 5, 1.35) * (SND.speaking ? HALF : 1) : 0, now, on ? .2 : .15); if (!on) return; // it steps back while she talks
 	if (!M.now || !fits(M.now)) next(); if (M.at < now) { M.i -= M.i % 16; M.at = now + .05; } // after a pause it picks up at the start of the bar
 	while (M.at < now + .4) { if (M.i >= M.now.steps) { next(); return; } M.now.step(M.i++, M.at); M.at += M.now.beat; }
 }

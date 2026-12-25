@@ -75,7 +75,7 @@ const SOLO = [
 		b.start(8, 1, 4, FWD).exit(2, 1, 2);
 		b.star(1, 1, 12).star(13, 1, 1).star(12, 1, 19);
 	} },
-	{ name: 'Peek under', hint: 'Get down low by the little window and look up.', size: [13, 11, 23], build(b) {
+	{ name: 'Peek under', ducks: true, hint: 'Get down low by the little window and look up.', size: [13, 11, 23], build(b) {
 		b.fill(1, 1, 9, 11, 9, 9, DARK).fill(2, 1, 9, 6, 1, 9, GLASS).fill(1, 3, 20, 7, 6, 20, WHITE).fill(1, 1, 21, 11, 9, 21, DARK);
 		b.fill(8, 1, 10, 8, 9, 20, DARK).fill(8, 1, 18, 8, 1, 18, AIR).fill(9, 1, 10, 11, 1, 16, WATER).fill(9, 2, 10, 11, 9, 10, WHITE);
 		b.fill(1, 1, 0, 11, 4, 0, WHITE).fill(12, 1, 2, 12, 4, 7, WHITE);
@@ -121,7 +121,7 @@ const SOLO = [
 		b.start(11, 1, 7, 125).exit(7, 6, 20);
 		b.star(1, 8, 1).star(13, 1, 11).star(12, 6, 18);
 	} },
-	{ name: 'The whole lot', hint: 'Mirror, box, light, a crawl, a bounce and a long flight. Take them one at a time.', size: [23, 16, 22], build(b) {
+	{ name: 'The whole lot', ducks: true, hint: 'Mirror, box, light, a crawl, a bounce and a long flight. Take them one at a time.', size: [23, 16, 22], build(b) {
 		b.fill(1, 1, 1, 21, 2, 20, DARK).fill(1, 2, 9, 21, 2, 13, AIR).fill(1, 1, 9, 21, 1, 13, WATER).fill(1, 3, 0, 6, 6, 0, WHITE);
 		b.fill(1, 3, 14, 7, 14, 14, DARK).fill(1, 4, 14, 3, 6, 14, GLASS).fill(7, 3, 14, 7, 14, 20, DARK).fill(4, 3, 15, 6, 6, 15, WHITE).fill(1, 3, 21, 6, 6, 21, MIRROR).box(3, 3, 18); // the box room
 		b.emitter(0, 3, 7, [1, 0, 0]).fill(11, 3, 1, 11, 14, 8, DARK).receiver(11, 3, 7, [-1, 0, 0], 'orange').fill(11, 3, 1, 11, 3, 2, AIR).gate(11, 3, 1, 11, 3, 2, 'orange', 0, true);
@@ -129,7 +129,7 @@ const SOLO = [
 		b.start(5, 3, 3, FWD).exit(14, 3, 18);
 		b.star(10, 3, 1).star(1, 3, 20).star(14, 9, 4);
 	} },
-	{ name: 'Mind the button', hint: 'That button opens the last gate, but it starts the bomb too. Get your way out ready before you press it. The crawl takes too long.', size: [19, 15, 24], build(b) {
+	{ name: 'Mind the button', ducks: true, hint: 'That button opens the last gate, but it starts the bomb too. Get your way out ready before you press it. The crawl takes too long.', size: [19, 15, 24], build(b) {
 		b.fill(13, 1, 1, 17, 8, 5, DARK).fill(18, 9, 1, 18, 13, 5, WHITE).button(15, 9, 2, 'green').box(4, 1, 6).bomb(9, 1, 6, 12, 'green');
 		b.fill(1, 1, 9, 17, 13, 14, DARK).fill(2, 1, 9, 2, 1, 10, AIR).fill(2, 1, 10, 16, 1, 10, AIR).fill(16, 1, 11, 16, 1, 12, AIR).fill(2, 1, 12, 16, 1, 12, AIR).fill(2, 1, 12, 2, 1, 14, AIR); // the crawl: there, back, and out the far side
 		b.fill(1, 1, 0, 9, 4, 0, WHITE).fill(0, 1, 2, 0, 4, 7, WHITE).fill(0, 1, 15, 0, 4, 18, WHITE).fill(5, 1, 14, 11, 4, 14, WHITE);
@@ -246,7 +246,7 @@ const COOP = [
 		b.start(4, 1, 2, FWD).start(14, 1, 2, FWD).exit(4, 1, 20, 0).exit(9, 1, 20, 1);
 		b.star(1, 1, 14).star(10, 1, 10).star(17, 1, 14);
 	} },
-	{ name: 'Duck!', hint: 'Red holds the bars up. Blue\'s shot off the mirror goes right through where Red is. So, Red: crouch.', size: [14, 9, 13], build(b) {
+	{ name: 'Duck!', ducks: true, hint: 'Red holds the bars up. Blue\'s shot off the mirror goes right through where Red is. So, Red: crouch.', size: [14, 9, 13], build(b) {
 		b.fill(1, 1, 1, 12, 1, 8, DARK).fill(1, 1, 9, 12, 1, 11, WATER).fill(1, 2, 1, 5, 7, 8, DARK).fill(2, 1, 1, 3, 2, 7, AIR).fill(2, 1, 8, 3, 2, 8, GLASS).fill(4, 1, 2, 4, 2, 5, WHITE); // Blue's den
 		b.fill(6, 2, 7, 12, 7, 8, DARK).fill(6, 2, 7, 6, 3, 7, AIR).fill(4, 2, 8, 6, 3, 8, GLASS).button(6, 2, 7, 'green'); // Red's nook
 		b.fill(6, 2, 1, 12, 7, 2, DARK).fill(7, 2, 2, 9, 3, 2, WHITE).gate(7, 2, 3, 9, 3, 3, 'green', 2).fill(2, 1, 12, 10, 4, 12, MIRROR).fill(13, 2, 3, 13, 4, 6, WHITE);
@@ -261,7 +261,7 @@ const COOP = [
 		b.start(7, 3, 2, FWD).start(12, 3, 3, FWD).exit(16, 3, 2, 0).exit(12, 3, 14, 1);
 		b.star(9, 3, 3).star(4, 3, 10).star(17, 3, 7);
 	} },
-	{ name: 'Up the chimney', hint: 'The bounce is wasted on a ceiling. Red can turn it into a flight, but has to look from low down and from high up.', size: [17, 16, 26], build(b) {
+	{ name: 'Up the chimney', ducks: true, hint: 'The bounce is wasted on a ceiling. Red can turn it into a flight, but has to look from low down and from high up.', size: [17, 16, 26], build(b) {
 		b.fill(1, 1, 6, 7, 7, 6, DARK).fill(1, 7, 1, 7, 7, 5, DARK).fill(3, 7, 2, 5, 7, 4, WHITE).pad(4, 1, 3, 20).fill(1, 9, 0, 7, 12, 0, WHITE);
 		b.fill(1, 1, 7, 7, 1, 13, WATER).fill(1, 1, 14, 7, 2, 24, DARK).fill(8, 1, 1, 8, 14, 24, GLASS).fill(0, 3, 8, 0, 6, 12, WHITE);
 		for (let i = 0; i < 7; i++) b.fill(9, 1 + i, 6 + i, 15, 1 + i, 24, DARK); // stairs

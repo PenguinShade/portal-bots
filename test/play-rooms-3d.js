@@ -100,6 +100,7 @@ const plays = [[], []];
 const solo = (i, f) => { plays[0][i] = f; const G = game(SOLO[i], 1); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.S) || ''; } catch (e) { why = e.stack; } check('1 Player ' + (i + 1) + ', ' + SOLO[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' ' + why); used('1 Player ' + (i + 1), G.S); };
 const used = (room, S) => { const B = S.bomb; if (B && S.winT) check(room + ': the bomb leaves a person at least twice the time these robots need', B.on && B.left > B.all / 2, `${(B.all - B.left).toFixed(1)} of ${B.all} s`); };
 const need = (ok, what) => { if (!ok) throw 'stopped: ' + what; };
+const need2 = (ok, what) => check(what, ok);
 const tryIt = f => (...a) => { try { return f(...a); } catch (e) { if (typeof e === 'string') return e; throw e; } };
 solo(0, tryIt((G, p) => { need(G.shoot(p, 0, [5.5, 5, 21]), 'far wall'); need(G.shoot(p, 1, [5.5, 5, 1]), 'near wall'); need(G.enter(p, 'r'), 'walk in'); G.walk(p, 5.5, 17.5); }));
 solo(1, tryIt((G, p) => { need(G.shoot(p, 0, [6.5, 13, 15.5]), 'ceiling'); need(G.shoot(p, 1, [6.5, 2, 1]), 'near wall'); need(G.enter(p, 'r'), 'walk in'); G.run(1.2); G.walk(p, 6.5, 16.5); }));
@@ -275,6 +276,14 @@ for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def,
 	let top = 0; q.in.jump = true; H.run(.9, () => { if (q.v[1] < .5) q.in.crouch = true; top = Math.max(top, feet()); }); q.in.crouch = false; H.run(.6); check('crouching in the air reaches no higher', top < 2.2 && !q.low, 'feet at ' + (top - 1).toFixed(2));
 	H.S.portals.b = { k: 'b', c: [3.5, 1, 16], n: [0, 1, 0], up: [0, 0, 1], r: PB.v.cross([0, 0, 1], [0, 1, 0]), age: 1 }; H.S.portals.r = { k: 'r', c: [3.5, 3, 1], n: [0, 0, 1], up: [0, 1, 0], r: PB.v.cross([0, 1, 0], [0, 0, 1]), age: 1 };
 	let lost = 0; for (let i = 0; i < 40; i++) { q.p = [3.5, 1.85, 13.2]; q.h = PB.BODY; q.low = false; q.in.crouch = false; q.v = [0, 0, 0]; q.air = 0; H.run(.1); let t = 0; H.run(2.5, () => { H.push(q, 3.5, 16); t += DT; q.in.crouch = Math.floor((t + i * .013) / (.08 + i * .004)) % 2 === 0; return q.p[2] < 7; }); H.stop(q); q.in.crouch = false; H.run(.4); if (q.p[2] > 7 || feet() < .95) lost++; } check('ducking up and down on a floor portal never gets a robot stuck', !lost, lost + ' stuck');
+}
+
+/* ---------- shooting a robot ---------- */
+{
+	const G = game({ name: 'range', size: [9, 6, 16], build(b) { b.fill(1, 1, 15, 7, 4, 15, PB.WHITE).start(2, 1, 2, 180).start(6, 1, 2, 180).button(4, 1, 8, 'green').box(1, 1, 10).exit(1, 1, 13).exit(7, 1, 13); } }, 2), [a, b] = G.P, S = G.S; G.run(.3);
+	G.walk(b, 4.5, 8.5); G.walk(a, 4.5, 3); need2(S.on.green, 'the friend holds the button down'); G.face(b, [6, 1, 11]); S.events.length = 0; check('your own shot does not hit you as it leaves', G.shoot(a, 0, [2, 3, 15]) && !a.out);
+	G.shoot(a, 1, b.p); const z = S.events.find(e => e.t === 'zap'); check('a shot at your friend blows them up instead of making a portal', z && z.i === 1 && z.by === 0 && b.out > 0 && !S.portals.b2); G.run(.5); check('a robot in pieces does not hold a button down', !S.on.green); check('shots go through where it stood', G.shoot(a, 1, [4.5, 2, 15])); b.in.one = true; G.run(.2); check('and it cannot shoot', !S.portals.r1);
+	G.run(2); check('it is put back together at its own start', !b.out && Math.hypot(b.p[0] - 6.5, b.p[2] - 2.5) < .1 && b.ground); G.walk(b, 4.5, 8.5); check('and carries on', S.on.green); G.walk(b, 2.6, 10.5); if (G.grab(b, S.boxes[0])) { G.shoot(a, 0, b.p); check('it drops what it was carrying where it stood', b.out > 0 && !b.hold && !S.boxes[0].held && len(sub(S.boxes[0].p, b.p)) < 2.5); } else check('grab', false);
 }
 
 /* ---------- the bomb ---------- */

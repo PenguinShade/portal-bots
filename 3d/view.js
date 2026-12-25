@@ -189,6 +189,25 @@ window.View = function (canvas) {
 		}
 		q.pupils.position.y = V.clamp(p.pitch, -1, 1) * .045; q.tip.color.set(COL[p.last || p.keys[0]]); q.gun.rotation.x = p.pitch * .8 + k * .16; q.gun.position.y = .08 + k * .13; for (const m of q.arms) m.position.y = .1 + k * .13;
 	}
+	const gearShape = n => { const s = new T.Shape(), at = (a, r, i) => s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, w = Math.PI / n; at(a, .8, i); at(a + w * .85, .8, 1); at(a + w * 1.05, 1.08, 1); at(a + w * 1.8, 1.08, 1); } const g = new T.ExtrudeGeometry(s, { depth: .3, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -.15); return g; };
+	const gears = [gearShape(8), gearShape(11)], nutGeo = new T.CylinderGeometry(1, 1, .7, 6), coil = (() => { // a wire wound round and round
+		const pos = [], at = (i, k) => { const a = i / 60 * Math.PI * 9, b = k / 5 * Math.PI * 2, r = .085 + Math.cos(b) * .017; return [Math.cos(a) * r, (i / 60 - .5) * .34 + Math.sin(b) * .017, Math.sin(a) * r]; };
+		for (let i = 0; i < 60; i++) for (let k = 0; k < 5; k++) for (const [x, y] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) pos.push(...at(i + x, k + y)); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+	})();
+	function loose(skin) { // everything that flies out of a robot that is shot: [the thing, its size, how well it bounces]
+		const main = flat(skin[0]), trim = flat(skin[1]), gold = flat('#ffc53d'), steel = flat('#c3cbdb'), copper = flat('#e07b39'), out = [], add = (g, r, b) => { g.visible = false; scene.add(g); out.push({ g, r, b, p: [0, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 1, 0], s: 0, t: 99 }); };
+		const head = new T.Group(); head.add(mesh(bodyGeo, main), mesh(ball, mBlack, 0, -.06, -.26, .06, .08, .03)); for (const s of [-1, 1]) head.add(mesh(ball, mWhite, s * .15, .12, -.23, .15, .15, .07), mesh(ball, mBlack, s * .15 + .05, .12 + s * .06, -.29, .045, .045, .02)); add(head, .3, .45); // still surprised
+		const mast = new T.Group(); mast.add(mesh(cyl, mGrey, 0, 0, 0, .018, .22, .018), mesh(ball, mAnt, 0, .13, 0, .06)); add(mast, .07, .6); const gun = new T.Group(); gun.add(mesh(cyl, mDark, 0, 0, 0, .07, .3, .07), mesh(cyl, glow('#ffffff'), 0, .16, 0, .05, .03, .05)); add(gun, .08, .4);
+		for (let i = 0; i < 2; i++) { add(mesh(ball, trim, 0, 0, 0, .085, .13, .1), .09, .6); add(mesh(footGeo, trim), .09, .35); for (const l of [.27, .29]) add(mesh(cyl, mDark, 0, 0, 0, .055, l, .055), .06, .4); add(mesh(ball, trim, 0, 0, 0, .085), .085, .75); }
+		for (const [k, r, m] of [[1, .24, gold], [0, .18, steel], [0, .15, copper], [1, .16, steel], [0, .11, gold], [0, .1, copper], [1, .13, gold]]) { const g = new T.Group(), hub = mesh(cyl, mBlack, 0, 0, 0, r * .32, r * .34, r * .32); hub.rotation.x = Math.PI / 2; g.add(mesh(gears[k], m, 0, 0, 0, r), hub); add(g, r * .5, .5); }
+		for (const m of [steel, gold, steel]) add(mesh(coil, m), .1, .86); for (let i = 0; i < 6; i++) add(mesh(nutGeo, i % 2 ? steel : gold, 0, 0, 0, .05), .04, .6); const cell = new T.Group(); cell.add(mesh(cyl, flat('#51cf66'), 0, 0, 0, .07, .2, .07), mesh(cyl, steel, 0, .11, 0, .03, .03, .03)); add(cell, .07, .4); return out;
+	}
+	function fling(parts, e) { for (const o of parts) { const a = Math.random() * 6.3, s = 1.2 + Math.random() * 3.6; o.p = V.add(e.p, [Math.cos(a) * .2, Math.random() * .9 - .35, Math.sin(a) * .2]); o.v = V.add([Math.cos(a) * s, 3.2 + Math.random() * 4.2, Math.sin(a) * s], V.mul(e.d, 1.8)); o.q = V.qaxis(0, 1, 0, e.yaw); o.w = V.norm([Math.random() - .5, Math.random() - .5, Math.random() - .5]); o.s = 4 + Math.random() * 16; o.t = 0; } }
+	function tumble(o, dt) { // it falls, bounces off floors and walls, and after a while it is gone
+		o.t += dt; o.g.visible = o.t < 7; if (!o.g.visible) return; const wet = S.cell(...o.p.map(Math.floor)) === WATER; o.v[1] -= (wet ? 2 : 15) * dt; if (wet) o.v = V.mul(o.v, Math.exp(-dt * 3));
+		for (let i = 0; i < 3; i++) { const q = o.p.slice(), d = o.v[i] * dt; q[i] += d + Math.sign(d) * o.r; if (!S.hard(S.cell(...q.map(Math.floor)))) { o.p[i] += d; continue; } if (i === 1 && d < 0) { o.v[0] *= .78; o.v[2] *= .78; o.s *= .72; } o.v[i] = Math.abs(o.v[i]) < .7 ? 0 : -o.v[i] * o.b; }
+		o.q = V.qmul(V.qaxis(...o.w, o.s * dt), o.q); o.g.position.set(...o.p); o.g.quaternion.set(...o.q); const k = Math.min(1, (7 - o.t) * 3); if (o.g.isMesh) { o.size = o.size || o.g.scale.clone(); o.g.scale.copy(o.size).multiplyScalar(k); } else o.g.scale.setScalar(k);
+	}
 	function bearModel() {
 		const g = new T.Group(), body = new T.Group(), head = new T.Group(), fur = flat('#a0683a'), dark = flat('#7a4a26'), snout = flat('#e8c49a');
 		body.add(mesh(ball, fur, 0, 0, .04, .25, .23, .33), mesh(ball, dark, 0, .08, .37, .07), head); head.position.set(0, .16, -.27); // the head turns on its own, so a bear that stands up still looks at you
@@ -281,7 +300,7 @@ window.View = function (canvas) {
 		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [] };
 		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
-		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); items.bots.push(q); }
+		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); q.loose = loose(p.who == null ? SKIN[0] : SKIN[p.who + 1]); q.grow = 1; items.bots.push(q); }
 		items.bear = bearModel(); items.bear.g.visible = false; scene.add(items.bear.g);
 		if (S.bomb) { items.fire = mesh(shell, fire(0)); items.shock = mesh(shell, fire(1, true)); for (const q of [items.shock, items.fire]) { q.visible = false; q.renderOrder = 7; scene.add(q); } items.puffs = Array.from({ length: 6 }, () => { const q = mesh(shell, fire(0)); q.visible = false; q.renderOrder = 7; scene.add(q); return { q, at: 0 }; }); }
 		for (const b of S.boxes) { if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
@@ -325,7 +344,8 @@ window.View = function (canvas) {
 			let from = e.from; for (const to of e.path) { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1; q.m.color.set(COL[e.k]); q.q.position.set(...from); q.q.lookAt(...to); q.len = V.len(V.sub(to, from)); if (from !== e.from) burst(from, 7, ['#ffffff', COL[e.k]], 2, 0, .7, .35); from = to; }
 			if (!e.ok) burst(from, 9, ['#aab3c5', '#6a7594'], 2.4, 1, .8, .45);
 		}
-		if (e.t === 'zap') burst(e.p, 60, ['#ffe066', '#ffffff', '#ff922b'], 4.5, 2, 1.3, .8);
+		if (e.t === 'zap') { burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b', '#ff6b6b'], 6, 2, 1.2, .5); fling(items.bots[e.i].loose, e); }
+		if (e.t === 'whole') { burst(V.add(e.p, [0, .8, 0]), 26, ['#ffe066', '#ffffff', '#74c0fc'], 2.6, 1.5, .9, .6); items.bots[e.i].grow = .05; }
 		if (e.t === 'open') burst(V.add(e.p, V.mul(e.n, .1)), 26, [COL[e.k], '#ffffff'], 3.4, 0, .9, .5);
 		if (e.t === 'pass') { burst(e.p, 12, [COL[e.b]], 2.6, 0, .8, .5); }
 		if (e.t === 'splash') burst(e.p, 40, ['#4dabf7', '#a5d8ff', '#e7f5ff'], 3.2, 5, 1.2, .9);
@@ -352,7 +372,7 @@ window.View = function (canvas) {
 			m4.makeBasis(FLAT.x.set(...P.r), FLAT.y.set(...P.up), FLAT.z.set(...P.n)); d.g.quaternion.setFromRotationMatrix(m4); d.g.position.set(...V.add(P.c, V.mul(P.n, .01))); d.g.scale.setScalar(Math.max(.01, s * pop));
 			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
 		}
-		S.players.forEach((p, i) => pose(items.bots[i], p, dt)); poseBear(S.bear, time);
+		S.players.forEach((p, i) => { const q = items.bots[i]; pose(q, p, dt); q.g.visible = !p.out; q.grow = Math.min(1, q.grow + dt * 4); q.g.scale.setScalar(q.grow < 1 ? q.grow * (1.7 - .7 * q.grow) : 1); for (const o of q.loose) if (o.t < 7.1) tumble(o, dt); }); poseBear(S.bear, time);
 		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); });
 		if (S.bomb) {
 			const B = S.bomb, q = items.boxes[S.boxes.indexOf(B.box)], hurry = B.on && B.left < 10; clock(minutes(B.left), B.on); q.spark.visible = B.on; q.spark.scale.setScalar(.05 + .03 * Math.abs(Math.sin(time * 31))); const s = B.on && !S.winT ? 1 + (hurry ? .07 : .025) * Math.max(0, Math.sin(time * (hurry ? 12.6 : 6.3))) : 1; q.g.scale.setScalar(s);
@@ -370,7 +390,7 @@ window.View = function (canvas) {
 		items.targets.forEach((r, i) => { const l = S.receivers[i].lit; r.m.color.set(l ? '#fff3bf' : '#2b3040'); r.rim.color.set(l ? '#ffe066' : CH[r.ch]); });
 		items.beams.forEach((g, i) => { const b = S.beams[i]; g.visible = !!b; if (!b) return; g.position.set(...b.a); g.lookAt(...b.b); g.scale.z = Math.max(.01, V.len(V.sub(b.b, b.a))); });
 		items.blobs[items.blobs.length - 1].visible = false;
-		[...S.players, ...S.boxes, ...S.bear && S.bear.climb < .5 && S.bear.swim < .5 ? [S.bear] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.bear ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
+		[...S.players, ...S.boxes, ...S.bear && S.bear.climb < .5 && S.bear.swim < .5 ? [S.bear] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || b.out || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.bear ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
 		items.pings.forEach((g, i) => { const p = S.pings.find(q => q.i === i); g.visible = !!p; if (p) { g.position.set(...p.p); g.userData.size = 1 + .25 * Math.sin(time * 9); } });
 		for (const q of items.tracers) { q.t = Math.max(0, q.t - dt * 6); q.q.visible = q.t > 0; q.m.opacity = q.t; q.q.scale.set(.03 * q.t + .005, .03 * q.t + .005, q.len || 1); }
 		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= 9 * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
@@ -380,7 +400,7 @@ window.View = function (canvas) {
 		const pairs = [...S.players.map((p, i) => [p, items.bots[i]]), ...S.boxes.map((b, i) => [b, items.boxes[i]])];
 		for (const [b, q] of pairs) {
 			q.twin.visible = false; q.side = null; const main = q.g;
-			for (const k in S.portals) { const A = S.portals[k], B = S.linked(k); if (!A || !B || (b.pop || 0) > 0) continue; const d = V.sub(b.p, A.c), e = Math.abs(V.dot(b.h, A.n)) + .2; if (Math.abs(V.dot(d, A.n)) > e || Math.abs(V.dot(d, A.r)) > PW + .1 || Math.abs(V.dot(d, A.up)) > PH + .1) continue; q.twin.copy(main, false); q.twin.matrixAutoUpdate = false; if (b.player) q.twin.children.forEach((c, i) => copyPose(main.children[i], c)); q.twin.visible = true; q.side = k; q.twin.matrix.copy(throughMatrix(A, B, m4)).multiply(main.matrixWorld); q.twin.updateMatrixWorld(true); break; }
+			for (const k in S.portals) { const A = S.portals[k], B = S.linked(k); if (!A || !B || (b.pop || b.out || 0) > 0) continue; const d = V.sub(b.p, A.c), e = Math.abs(V.dot(b.h, A.n)) + .2; if (Math.abs(V.dot(d, A.n)) > e || Math.abs(V.dot(d, A.r)) > PW + .1 || Math.abs(V.dot(d, A.up)) > PH + .1) continue; q.twin.copy(main, false); q.twin.matrixAutoUpdate = false; if (b.player) q.twin.children.forEach((c, i) => copyPose(main.children[i], c)); q.twin.visible = true; q.side = k; q.twin.matrix.copy(throughMatrix(A, B, m4)).multiply(main.matrixWorld); q.twin.updateMatrixWorld(true); break; }
 		}
 	}
 	function copyPose(a, b) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); a.children.forEach((c, i) => copyPose(c, b.children[i])); }

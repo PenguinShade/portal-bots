@@ -25,7 +25,7 @@ window.TESS = {
 		if (first) later(back ? 'back' : 'hello', .9, true); else if (S.bomb) later('bomb', .9, true); else if (S.bear && Math.random() < .5) later('bear', .9, true); else if (Math.random() < .75) later(S.players.length > 1 && Math.random() < .6 ? 'pair' : 'start', .9, true);
 	},
 	hear(e) { // something happened in the room
-		if (e.t === 'boom') later('boom', 3.4, true); if (e.t === 'caught') later('caught', 1.1, true); if (e.t === 'zap') later('zap', .5, true); if (e.t === 'fuse' && !told.bomb) { told.bomb = true; later('fuse', .8, true); } if (e.t === 'tick' && e.left === 10 && !told.ten) { told.ten = true; later('ten', 0, true); }
+		if (e.t === 'boom') later('boom', 3.4, true); if (e.t === 'caught') later('caught', 1.1, true); if (e.t === 'zap') later(e.by === e.i ? 'zap' : 'friend', .9, true); if (e.t === 'fuse' && !told.bomb) { told.bomb = true; later('fuse', .8, true); } if (e.t === 'tick' && e.left === 10 && !told.ten) { told.ten = true; later('ten', 0, true); }
 		if (e.t === 'splash' && e.i >= 0) later('splash', .4); if (e.t === 'star') later('star', .5); if (e.t === 'bump' && e.i >= 0 && e.floor && e.v > 17) later('fall', .3);
 		if (e.t === 'shot') { still = 0; if (e.ok) { if (++shots === 25) later('many', .3); } else if (++misses % 5 === 0) later('miss', .3); }
 		if (['press', 'grab', 'lit', 'gate', 'pass'].includes(e.t)) still = 0;

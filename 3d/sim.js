@@ -75,6 +75,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	const b = builder(def.size, def.shell); def.build(b);
 	const R = b.room, { W, H, D, grid } = R;
 	for (let x = 2; x < W - 1; x += 4) for (let y = 3; y < H; y++) for (let z = 2; z < D - 1; z += 4) if (grid[x + W * (y + H * z)] === DARK && grid[x + W * (y - 1 + H * z)] === AIR && grid[x + W * (y - 2 + H * z)] === AIR && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, k]) => grid[x + i + W * (y + H * (z + k))] !== AIR)) grid[x + W * (y + H * z)] = LAMP; // ceiling lamps, but not over a doorway
+	const OUT = 2.2, whole = () => S.players.filter(p => !p.out); // out: how long a robot that was shot stays in pieces before it is put back together at its start
 	const S = { R, def, W, H, D, grid, portals: {}, players: [], boxes: [], gates: [], buttons: [], receivers: [], beams: [], stars: [], events: [], on: {}, time: 0, shots: 0, got: 0, winT: 0, pings: [] };
 	const ev = (t, o) => S.events.push(Object.assign({ t }, o));
 	const cell = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? DARK : grid[x + W * (y + H * z)];
@@ -84,7 +85,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 
 	for (let i = 0; i < count; i++) {
 		const st = R.starts[i] || R.starts[0];
-		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0 });
+		S.players.push({ i, who: count === 2 ? i : null, keys: count === 2 ? (i ? ['r1', 'r2'] : ['b1', 'b2']) : ['b', 'r'], p: add(st.p, [0, BODY[1], 0]), v: [0, 0, 0], h: BODY, low: false, yaw: st.yaw, pitch: 0, tilt: [0, 0, 0, 1], eye: [0, EYE, 0], ground: false, coyote: 0, buf: 0, hold: null, far: 0, home: st, in: blank(), last: null, walk: 0, flash: 0, done: false, player: true, air: 0, out: 0 });
 	}
 	S.boxes = R.boxes.map((p, i) => ({ i, p: add(p, [0, BOX[1], 0]), v: [0, 0, 0], h: BOX, home: add(p, [0, BOX[1], 0]), held: null, yaw: 0, ground: false, pop: 0 }));
 	S.bomb = R.bomb ? { box: S.boxes[R.bomb.i], by: R.bomb.by, all: R.bomb.s, left: R.bomb.s, on: false } : null; S.blown = 0; // blown: seconds since it went off
@@ -189,24 +190,24 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		return best || over;
 	}
 	S.settle = settle;
-	// A shot's way: straight on, turning at each mirror, until something stops it. After the first mirror it strikes any robot in its way.
-	S.trace = (from, dir) => {
+	// A shot's way: straight on, turning at each mirror, until something stops it. It strikes any robot in its way, but whoever fired it (by) only after a mirror.
+	S.trace = (from, dir, by) => {
 		const path = []; let o = from, d = dir, hit, struck = null;
 		for (let i = 0; i < 9; i++) {
 			hit = cast(o, d, 120, opaque);
-			if (i) for (const q of S.players) { const t = rayBox(o, d, sub(q.p, q.h), add(q.p, q.h), hit.t); if (t < hit.t) { struck = q; hit = { hit: false, t, p: add(o, mul(d, t)), n: hit.n, cell: hit.cell }; } }
+			for (const q of S.players) { if (q.out || !i && q === by) continue; const t = rayBox(o, d, sub(q.p, q.h), add(q.p, q.h), hit.t); if (t < hit.t) { struck = q; hit = { hit: false, t, p: add(o, mul(d, t)), n: hit.n, cell: hit.cell }; } }
 			path.push(hit.p); if (struck || !hit.hit || cell(...hit.cell) !== MIRROR) break;
 			d = d.map((v, k) => hit.n[k] ? -v : v); o = add(hit.p, mul(hit.n, 1e-4));
 		}
 		return { o: from, d: dir, hit, path, out: d, struck };
 	};
-	S.aim = p => { const e = S.eyeState(p); return S.trace(e.p, qrot(e.q, [0, 0, -1])); };
+	S.aim = p => { const e = S.eyeState(p); return S.trace(e.p, qrot(e.q, [0, 0, -1]), p); };
 	S.fits = (p, k, a) => { a = a || S.aim(p); return a.hit.hit && cell(...a.hit.cell) === WHITE ? settle(a.hit.p, a.hit.n, a.path.length > 1 ? a.out : qrot(qaxis(0, 1, 0, p.yaw), [0, 0, -1]), k) : null; };
 	function shoot(p, n) {
 		const k = p.keys[n], a = S.aim(p), s = S.fits(p, k, a), hand = add(a.o, qrot(S.eyeState(p).q, [n ? .22 : -.22, -.2, -.5]));
 		p.last = k; p.flash = 1;
 		ev('shot', { from: hand, path: [...a.path.slice(0, -1), s ? s.c : a.hit.p], k, ok: !!s, i: p.i, hi: !n });
-		if (a.struck) { home(a.struck, 'zap'); return false; }
+		if (a.struck) { const q = a.struck; ev('zap', { p: q.p.slice(), i: q.i, by: p.i, d: a.out, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; return false; }
 		if (!s) return false;
 		if (s.over) S.portals[s.over] = null;
 		S.portals[k] = { k, c: s.c, n: s.n, up: s.up, r: s.r, age: 0 }; S.shots++;
@@ -329,8 +330,8 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		else { b.v = mul(b.v, .3); ev('drop', { p: b.p }); }
 	}
 	S.drop = drop;
-	function home(p, how) { // water or a shot off a mirror got this robot: it pops back to its start, and the room stays as it is
-		ev(how || 'splash', { p: p.p.slice(), i: p.i });
+	function home(p) { // water got this robot, or it has been shot to pieces: it pops back to its start, and the room stays as it is
+		ev(p.out ? 'whole' : 'splash', { p: p.out ? p.home.p : p.p.slice(), i: p.i }); p.out = 0;
 		if (p.hold) drop(p);
 		p.p = add(p.home.p, [0, BODY[1], 0]); p.v = [0, 0, 0]; p.yaw = p.home.yaw; p.pitch = 0; p.tilt = [0, 0, 0, 1]; p.eye = [0, EYE, 0]; p.h = BODY; p.low = false; p.flash = 1; p.air = 0;
 	}
@@ -386,6 +387,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		p.p = b.p; p.h = h; p.low = low; p.eye = add(p.eye, [0, -d, 0]);
 	}
 	function stepPlayer(p, dt) {
+		if (p.out) { p.out -= dt; if (p.out <= 0) { p.out = 1e-9; home(p); } return; }
 		const I = p.in; if (!!I.crouch !== p.low) stance(p, !!I.crouch);
 		const top = [0, p.low ? EYE_LOW : EYE, 0], pace = p.low ? RUN * SLOW : RUN;
 		p.tilt = qease(p.tilt, 1 - Math.exp(-dt * 7)); const ek = Math.exp(-dt * 9);
@@ -476,7 +478,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 			let o = add(add(e.cell, [.5, .5, .5]), mul(e.dir, .501)), d = e.dir;
 			for (let i = 0; i < 12; i++) {
 				const h = cast(o, d, 120, opaque); let t = h.t, body = null;
-				for (const b of [...S.boxes, ...S.players]) { if (b.pop > 0) continue; const q = rayBox(o, d, sub(b.p, b.h), add(b.p, b.h), t); if (q < t && q > .02) { t = q; body = b; } }
+				for (const b of [...S.boxes, ...whole()]) { if (b.pop > 0) continue; const q = rayBox(o, d, sub(b.p, b.h), add(b.p, b.h), t); if (q < t && q > .02) { t = q; body = b; } }
 				const end = add(o, mul(d, t)); S.beams.push({ a: o, b: end, n });
 				if (body || !h.hit) break;
 				let next = null;
@@ -521,10 +523,10 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	};
 	const stand = c => add(c, [.5, cell(c[0], c[1] - 1, c[2]) === WATER ? BEAR[1] - .42 : BEAR[1], .5]);
 	function stepBear(dt) {
-		const b = S.bear; if (b.wake > 0) { b.wake -= dt; if (b.wake <= 0) ev('growl', { p: b.p }); return; }
+		const b = S.bear; if (!whole().length) return; if (b.wake > 0) { b.wake -= dt; if (b.wake <= 0) ev('growl', { p: b.p }); return; }
 		let left = SPEED * dt; const here = [b.p[0], b.p[1] + .15, b.p[2]].map(Math.floor); // a swimming bear lies low, but it is still in the block above the water
 		if (!b.path.length) { // work out the way again at every step
-			const { cost, back } = paths(hard(cell(...here)) ? [here[0], here[1] + 1, here[2]] : here), goals = S.players.map(under); let to = -1, best = 1e9;
+			const { cost, back } = paths(hard(cell(...here)) ? [here[0], here[1] + 1, here[2]] : here), goals = whole().map(under); let to = -1, best = 1e9;
 			for (const g of goals) { const i = num(...g); if (cost[i] < best) { best = cost[i]; to = i; } }
 			if (to < 0) { best = 1e9; for (let i = 0; i < cost.length; i++) if (cost[i] < 1e8 && floorAt(...spot(i))) for (const g of goals) { const d = len(sub(spot(i), g)) + cost[i] * 1e-4; if (d < best) { best = d; to = i; } } } // shut out: as near as it can get
 			const way = []; for (let i = to; i >= 0 && back[i] >= 0; i = back[i]) way.unshift(i);
@@ -533,7 +535,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		}
 		let to = b.path.length ? b.path[0].to : null; const k = b.path.length ? b.path[0].k : null;
 		if (k) { if (!linked(k)) { b.path = []; return; } const P = S.portals[k]; to = add(P.c, P.n[1] ? [0, .1, 0] : [0, BEAR[1] - PH, 0]); }
-		if (!to) { const near = S.players.slice().sort((p, q) => len(sub(p.p, b.p)) - len(sub(q.p, b.p)))[0], d = sub(near.p, b.p); b.v = 0; b.yaw = Math.atan2(-d[0], -d[2]); if (Math.hypot(d[0], d[2]) < 1.5 && Math.abs(d[1]) < 1.2) { b.p = add(b.p, mul(norm([d[0], 0, d[2]]), Math.min(left, Math.hypot(d[0], d[2])))); b.walk += left; } return; }
+		if (!to) { const near = whole().sort((p, q) => len(sub(p.p, b.p)) - len(sub(q.p, b.p)))[0], d = sub(near.p, b.p); b.v = 0; b.yaw = Math.atan2(-d[0], -d[2]); if (Math.hypot(d[0], d[2]) < 1.5 && Math.abs(d[1]) < 1.2) { b.p = add(b.p, mul(norm([d[0], 0, d[2]]), Math.min(left, Math.hypot(d[0], d[2])))); b.walk += left; } return; }
 		let d = sub(to, b.p); if (!k && Math.hypot(d[0], d[2]) > .05 && Math.abs(d[1]) > .05) d = d[1] > 0 ? [0, d[1], 0] : [d[0], 0, d[2]]; // up first and then over, or out first and then down, never through a corner
 		const l = len(d), flat = Math.hypot(d[0], d[2]), falls = d[1] < -.1 && flat < .3 && !clings(...here); if (falls) left *= 4;
 		const up = Math.abs(d[1]) > .3 && !falls && !k ? 1 : 0; b.climb += (up - b.climb) * Math.min(1, dt * 8); b.swim += ((cell(here[0], here[1] - 1, here[2]) === WATER || cell(...here) === WATER ? 1 : 0) - b.swim) * Math.min(1, dt * 6);
@@ -549,7 +551,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	S.step = dt => {
 		if (S.caught) return; // the bear got somebody: everything stops until the room starts over
 		if (S.blown) { stepBlast(dt); return; }
-		S.time += dt; const live = [...S.players, ...S.boxes.filter(b => b.pop <= 0)];
+		S.time += dt; const live = [...whole(), ...S.boxes.filter(b => b.pop <= 0)];
 		for (const k in S.portals) if (S.portals[k]) S.portals[k].age += dt;
 		for (const q of R.pads) q.t = Math.max(0, (q.t || 0) - dt * 3);
 		S.pings = S.pings.filter(q => (q.t -= dt) > 0);
@@ -568,9 +570,9 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 			if (want !== g.want) { g.want = want; ev(want ? 'gate' : 'shut', { p: mul(add(g.a, g.b), .5) }); }
 			if (want) g.open = Math.min(1, g.open + dt * 3); else if (!live.some(b => bodyIn(b, g.a, g.b, .05))) g.open = Math.max(0, g.open - dt * 3);
 		}
-		for (const s of S.stars) if (!s.got) for (const p of S.players) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
-		for (const p of S.players) p.done = R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
-		if (S.bear && !S.winT) { stepBear(dt); const p = S.players.find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
+		for (const s of S.stars) if (!s.got) for (const p of whole()) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
+		for (const p of S.players) p.done = !p.out && R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
+		if (S.bear && !S.winT) { stepBear(dt); const p = whole().find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
 		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); } else if (S.bomb) stepBomb(dt);
 	};
 	light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them

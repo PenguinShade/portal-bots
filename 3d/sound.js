@@ -24,6 +24,10 @@ function boom(vol, dur, wait) { // a long rumble that gets lower, with a thump u
 	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + (wait || 0), n = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
 	n.buffer = noise(dur); f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(70, t + dur); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(a); a.connect(ac.destination); n.start(t); beep(120, 28, dur * .7, 'sine', vol * .9, wait);
 }
+function boing(wait, vol) { // a spring let go: the note wobbles, and the wobble slows down
+	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + wait, o = ac.createOscillator(), w = ac.createOscillator(), k = ac.createGain(), a = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(330, t + .6); w.frequency.setValueAtTime(26, t); w.frequency.exponentialRampToValueAtTime(9, t + .6);
+	k.gain.setValueAtTime(130, t); k.gain.exponentialRampToValueAtTime(6, t + .6); w.connect(k); k.connect(o.frequency); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + .65); o.connect(a); a.connect(ac.destination); for (const q of [o, w]) { q.start(t); q.stop(t + .7); }
+}
 function play(e) {
 	const t = e.t;
 	if (t === 'shot') e.ok ? beep(e.hi ? 520 : 390, e.hi ? 1040 : 780, .18, 'triangle', .13) : beep(180, 90, .15, 'square', .05);
@@ -41,7 +45,10 @@ function play(e) {
 	if (t === 'throw') beep(300, 620, .12, 'triangle', .1);
 	if (t === 'no') beep(200, 170, .07, 'square', .035);
 	if (t === 'splash') { beep(520, 90, .3, 'sine', .15); beep(900, 200, .22, 'triangle', .06, .05); }
-	if (t === 'zap') { beep(1400, 90, .3, 'sawtooth', .12); beep(700, 60, .35, 'square', .06, .04); }
+	if (t === 'zap') { // a bang, then gears tinkling on the floor and one spring that won't stop
+		boom(.17, .8); beep(1400, 90, .22, 'sawtooth', .08); for (let i = 0; i < 13; i++) { const f = 900 + Math.random() * 2600; beep(f, f * .985, .05 + Math.random() * .16, 'triangle', .07 * (1 - i / 20), .32 + i * .1 + Math.random() * .09); } boing(.5, .1); boing(1.15, .05);
+	}
+	if (t === 'whole') { for (let i = 0; i < 6; i++) beep(240 + i * 70, 200 + i * 70, .035, 'square', .05, i * .055); beep(880, 880, .22, 'triangle', .1, .36); }
 	if (t === 'paw') beep(95, 55, .09, 'sine', .22 * e.near);
 	if (t === 'growl') { beep(110, 70, .45, 'sawtooth', .07); beep(140, 85, .4, 'triangle', .1, .05); }
 	if (t === 'caught') { beep(160, 60, .6, 'sawtooth', .13); [392, 330, 262].forEach((f, i) => beep(f, f * .97, .2, 'triangle', .12, .25 + i * .16)); }
