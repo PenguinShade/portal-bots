@@ -443,7 +443,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		p.flash = Math.max(0, p.flash - dt * 4); p.air = Math.max(0, p.air - dt);
 		if (p.hold) { if (I.one || I.two) drop(p, true); else if (I.grab) drop(p); }
 		else { if (I.one) shoot(p, 0); if (I.two) shoot(p, 1); if (I.grab) grab(p); }
-		if (I.ping) { const a = S.aim(p); S.pings = S.pings.filter(q => q.i !== p.i); S.pings.push({ i: p.i, p: add(a.hit.p, mul(a.hit.n, .05)), t: 4 }); ev('ping', { i: p.i }); }
+		if (I.ping) { const a = S.aim(p); S.pings = S.pings.filter(q => q.i !== p.i); S.pings.push({ i: p.i, p: add(a.hit.p, mul(a.hit.n, .05)), t: 6 }); ev('ping', { i: p.i }); }
 		let m = Math.hypot(I.mx, I.mz); const sc = m > 1 ? 1 / m : 1; m = Math.min(1, m);
 		const wish = qrot(qaxis(0, 1, 0, p.yaw), [I.mx * sc, 0, -I.mz * sc]);
 		if (I.jump && p.riding) { p.free = .7; p.v[1] = Math.min(p.v[1], 0); I.jump = false; ev('plop', { i: p.i, p: p.p.slice() }); } const floats = S.streams.length > 0 && ride(p, dt, mul(norm(wish), m)); if (floats) p.coyote = 0;

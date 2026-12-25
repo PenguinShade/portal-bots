@@ -81,7 +81,7 @@ There are 40 rooms for **1 Player** and 41 for **2 Players**, who share a split 
 | Second portal, or throw what you carry | Right trigger or bumper | Right click, or X |
 | Crouch | B, on and off | Hold C or Shift |
 | Pick up or set down | X or Y | E |
-| Point something out | Click a stick | V |
+| Point something out (an arrow shows a friend who looks away which way to turn) | Click a stick | V |
 | Pause and settings | Start or Back | Esc, or P |
 | Start the room over | In the pause menu | R |
 

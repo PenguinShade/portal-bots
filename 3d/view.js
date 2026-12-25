@@ -488,7 +488,7 @@ window.View = function (canvas) {
 	}
 
 	/* ---------- one picture ---------- */
-	const api = { stats, R, build, reaches, fx, sync, COL, burst, scale: 1, deep: 3,
+	const api = { stats, R, build, reaches, fx, sync, COL, SKIN, burst, scale: 1, deep: 3,
 		size(w, h, dpr) { R.setPixelRatio(dpr); R.setSize(w, h, false); },
 		// views: [{ x, y, w, h, fov, who, pos, quat }] in page pixels from the top left
 		draw(views, H) {

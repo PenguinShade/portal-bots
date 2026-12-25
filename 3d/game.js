@@ -69,9 +69,10 @@ const arc = (a, b) => { const p = t => [23 + 16 * Math.sin(t), 23 - 16 * Math.co
 const LEFT = arc(-.5, -2.64), RIGHT = arc(.5, 2.64);
 const SWEEPER = '<svg viewBox="0 0 40 40"><path d="M5 37l-3-4M9 38l-2-5M35 37l3-4M31 38l2-5" stroke="#ffd43b" stroke-width="2.4" stroke-linecap="round"/><path d="M4 32a16 9 0 0 1 32 0z" fill="#dee2e6"/><rect x="4" y="29" width="32" height="5" rx="2.5" fill="#f76707"/><rect x="9" y="7" width="22" height="19" rx="9.5" fill="#f1f3f5"/><circle cx="20" cy="17" r="7.5" fill="#20242f"/><circle cx="20" cy="17" r="4.2" fill="#ff3b30"/><circle cx="21.6" cy="15.4" r="1.2" fill="#fff"/><path d="M10 9l20 0" stroke="#f76707" stroke-width="3.6" stroke-linecap="round"/></svg>';
 const BOMB = '<svg viewBox="0 0 40 40"><path d="M24 11q3-7 9-5" fill="none" stroke="#c9a36a" stroke-width="3" stroke-linecap="round"/><circle cx="34" cy="6" r="4" fill="#ffd43b"/><rect x="18" y="8" width="10" height="7" rx="2" fill="#8d97ad" transform="rotate(20 23 11)"/><circle cx="18" cy="25" r="13" fill="#3a4152" stroke="#aab3c5" stroke-width="2"/></svg>'; $('fuse').innerHTML = BOMB + '<span></span>';
+const ARROW = '<svg viewBox="0 0 80 80"><path class="f" d="M54 14l24 26-24 26q7-26 0-52z" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/><circle cx="32" cy="40" r="25" fill="#10141f" stroke="#fff" stroke-width="3"/><circle class="c" cx="32" cy="40" r="14.5" fill="none" stroke-width="6"/><circle class="f" cx="32" cy="40" r="4.5"/></svg>'; // the ring of a marker, with an arrow to the right
 const news = [0, 0]; // when each player's short message goes away
 function tell(i, text, s) { const e = $('h' + i).querySelector('.news'); e.textContent = text; e.classList.add('on'); news[i] = time + s; }
-for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="tip"></div><div class="near">${SWEEPER}</div>`;
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="tip"></div><div class="near">${SWEEPER}</div><div class="point">${ARROW}</div>`;
 function frames() { // where each robot's picture goes, in page pixels
 	const W = innerWidth, H = innerHeight;
 	if (!S || S.players.length < 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
@@ -82,6 +83,13 @@ function layout() {
 	const f = frames(), two = f.length > 1, on = screen !== 'menu'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
 	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
 	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+}
+const views = []; // what each robot's picture was drawn from, for pointTo
+function pointTo(i) { // where on this player's half to put an arrow toward the friend's marker, from the middle in pixels. Nothing when the marker is in the picture
+	const m = S.pings.find(q => q.i !== i), f = views[i]; if (!m || !f || S.players.length < 2 || S.winT || S.blown || S.caught || S.players[i].out) return null;
+	const [x, y, z] = v.qrot(v.qinv(f.quat), v.sub(m.p, f.pos)), k = f.h / 2 / Math.tan(f.fov * Math.PI / 360), px = x / -z * k, py = -y / -z * k; if (z < -.05 && Math.abs(px) < f.w / 2 - 14 && Math.abs(py) < f.h / 2 - 14) return null;
+	let a = z < -.05 ? px : (Math.sign(x) || 1) * (Math.abs(x) + z), b = z < -.05 ? py : -y; const l = Math.hypot(a, b) || 1; a /= l; b /= l; // behind you, the arrow says which way round is shorter
+	const r = 1 / Math.hypot(a / (f.w * .36), b / (f.h * .32)); return { i: m.i, x: a * r, y: b * r, turn: Math.atan2(b, a) * 180 / Math.PI };
 }
 function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(innerWidth, innerHeight, dpr * view.scale); layout(); }
 addEventListener('resize', () => { resize(); draw(0); });
@@ -99,6 +107,7 @@ function hud() {
 		howTo(i, p);
 		const b = S.sweeper, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && !p.out && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
 		near.classList.toggle('on', !!warn); if (warn) near.style.transform = `translate(${(Math.sin(side) * 118).toFixed(1)}px, ${(-Math.cos(side) * 118).toFixed(1)}px) scale(${(1.5 - far * .08).toFixed(2)})`; // the Sweeper's face on a ring round the middle: up is ahead, down is behind you
+		const q = pointTo(i), arrow = h.querySelector('.point'); arrow.classList.toggle('on', !!q); if (q) { arrow.style.setProperty('--c', view.SKIN[S.players[q.i].who + 1][0]); arrow.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) scale(${(1 + .12 * Math.sin(time * 9)).toFixed(3)}) rotate(${q.turn.toFixed(1)}deg)`; }
 	});
 }
 
@@ -281,7 +290,7 @@ function draw(dt) {
 	view.sync(dt, time); const H = innerHeight;
 	if (screen === 'menu' || S === demo) { const a = time * .1, pos = [9.5 + Math.sin(a) * 6.2, 8.2 + Math.sin(a * .7) * .8, 11 + Math.cos(a) * 6.5], to = v.sub([9.5, 5, 7.5], pos); view.draw([{ x: 0, y: 0, w: innerWidth, h: H, fov: 64, who: null, pos, quat: v.qlook(Math.atan2(-to[0], -to[2]), Math.atan2(to[1], Math.hypot(to[0], to[2]))) }], H); return; }
 	const f = frames(), shake = S.blown ? .055 * Math.exp(-S.blown * 1.5) : 0; S.players.forEach((p, i) => { if (p.out) { Object.assign(f[i], wreck(p, dt)); return; } p.cam = null; const e = S.eyeState(p), s = v.len(p.v); fovs[i] += (v.clamp((s - 8) * .8, 0, 13) - fovs[i]) * Math.min(1, dt * 7); Object.assign(f[i], { who: i, pos: e.p, quat: shake ? v.qmul(e.q, v.qmul(v.qaxis(0, 0, 1, shake * Math.sin(time * 61 + i)), v.qaxis(1, .6, 0, shake * Math.sin(time * 47)))) : e.q, fov: f[i].fov + fovs[i], deep: f.length > 1 ? Math.min(2, view.deep) : view.deep }); });
-	view.draw(f, H); hud();
+	view.draw(f, H); f.forEach((q, i) => { views[i] = q; }); hud();
 }
 const steady = { gaps: [], good: 0, beat: 0, helps: false, trial: null }; // beat: the time between pictures on a screen slower than 60 a second, such as a wireless HDMI box at 30
 const sharp = (scale, deep) => { view.deep = deep; if (view.scale !== scale) { view.scale = scale; resize(); } };
