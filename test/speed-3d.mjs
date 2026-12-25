@@ -15,7 +15,7 @@ for (const [name, [width, height, deviceScaleFactor]] of Object.entries(SCREENS)
 		const g = __game3d, gl = document.getElementById('c').getContext('webgl2'), dot = new Uint8Array(4), rows = [];
 		window.requestAnimationFrame = () => 0; // only this test draws
 		const mid = a => a.sort((x, y) => x - y)[Math.floor(a.length / 2)], done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
-		for (const m of [0, 1]) for (let i = 0; i < [ROOMS.SOLO, ROOMS.COOP][m].length; i++) {
+		for (const m of [0, 1, 2]) for (let i = 0; i < [ROOMS.SOLO, ROOMS.COOP, ROOMS.ARENAS][m].length; i++) {
 			g.load(m, i); g.view.scale = 1; g.view.deep = 3; dispatchEvent(new Event('resize'));
 			for (let n = 0; n < 60; n++) g.tick(1 / 60);
 			for (const p of g.S.players) { // put both portals in front of the robot, close together, then look between them
@@ -26,7 +26,7 @@ for (const [name, [width, height, deviceScaleFactor]] of Object.entries(SCREENS)
 			for (let n = 0; n < 30; n++) g.tick(1 / 60);
 			const think = [], ask = [], all = []; let passes = 0, calls = 0;
 			for (let n = 0; n < 24; n++) { done(); const a = performance.now(); g.tick(1 / 60); const b = performance.now(); g.view.R.info.reset(); g.view.R.info.autoReset = false; g.draw(1 / 60); const c = performance.now(); done(); const d = performance.now(); think.push(b - a); ask.push(c - b); all.push(d - a); passes = Math.max(passes, g.view.stats.passes); calls = g.view.R.info.render.calls; }
-			rows.push({ room: (m ? '2 Players ' : '1 Player ') + (i + 1), passes, calls, think: mid(think), ask: mid(ask), all: mid(all), worst: Math.max(...all) });
+			rows.push({ room: ['1 Player ', '2 Players ', 'Battle '][m] + (i + 1), passes, calls, think: mid(think), ask: mid(ask), all: mid(all), worst: Math.max(...all) });
 		}
 		const e = gl.getExtension('WEBGL_debug_renderer_info'); return { rows, card: e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?' };
 	});

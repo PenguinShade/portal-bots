@@ -1,7 +1,7 @@
 // Portal Bots 3D: menus, controllers, split screen and saved progress. The rules are in sim.js, the rooms in rooms.js, the drawing in view.js.
 (function () {
 'use strict';
-const $ = id => document.getElementById(id), cv = $('c'), { SOLO, COOP } = ROOMS, SETS = [SOLO, COOP], v = PB.v, { GOODS, SLOTS, SHOWROOM } = GEAR;
+const $ = id => document.getElementById(id), cv = $('c'), { SOLO, COOP, ARENAS } = ROOMS, SETS = [SOLO, COOP, ARENAS], v = PB.v, { GOODS, SLOTS, SHOWROOM } = GEAR;
 let view; try { view = new View(cv); } catch (e) { if (typeof View !== 'undefined') $('sorry').style.display = 'flex'; throw e; } // with no View, its file didn't arrive: the loading message says so
 
 /* ---------- saved settings and progress (kept apart from the 2D game's) ---------- */
@@ -14,14 +14,14 @@ let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT 
 const pick = SETS.map((s, i) => { const at = Math.min(s.length - 1, store.get('room-' + i, 0)), fresh = s.findIndex(r => !store.get('best-' + i + '-' + r.name, null)); return !at && fresh > 0 ? fresh : at; }); // whoever finished every room there was starts at the first new one
 
 /* ---------- input ---------- */
-const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false }, ui = {};
+const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false, held: false }, turn2 = 0, ui = {}; // turn2: which of the two portals the mouse makes next in a battle, where the other button zaps
 const locked = () => document.pointerLockElement === cv;
-const lock = () => { if (TOUCH.on || set.swap && mode === 1 && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+const lock = () => { if (TOUCH.on || set.swap && mode && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
 addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); usesPad = false; if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('mousemove', e => { if (locked() && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { mouse.x += e.movementX; mouse.y += e.movementY; } /* browsers can send one huge jump when they catch the mouse */ });
-cv.addEventListener('mousedown', e => { SND.wake(); usesPad = false; if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; });
+cv.addEventListener('mousedown', e => { SND.wake(); usesPad = false; if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = mouse.held = true; if (e.button === 2) mouse.two = true; }); addEventListener('mouseup', e => { if (e.button === 0) mouse.held = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (!locked() && hadLock && screen === 'play') openPause(); hadLock = locked(); });
 for (const t of ['pointerdown', 'pointerup']) addEventListener(t, () => SND.wake()); // phones allow sound only once the finger lifts
@@ -32,7 +32,7 @@ function readPad(gp, dt) {
 	const stick = (x, y, dead) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0, 0]; const k = Math.min(1, (m - dead) / (.95 - dead)); return [x / m * k, y / m * k, k]; };
 	const [mx, my] = stick(gp.axes[0] || 0, gp.axes[1] || 0, .16), [lx, ly, lm] = stick(gp.axes[2] || 0, gp.axes[3] || 0, .12);
 	const full = lm > .96 ? Math.min(.5, was.full + dt) : 0, turn = Math.pow(lm, 1.1) * (1 + full * .8) * dt; // fine near the middle, faster when held at the edge
-	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: edge(4) || edge(6), two: edge(5) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11), duck: edge(1), low: false };
+	const o = { mx: v.clamp(mx + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), mz: v.clamp(-my + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), -1, 1), lx: lx * turn * 3.4, ly: ly * turn * 2.5, jump: edge(0), one: edge(4) || !S?.duel && edge(6), two: edge(5) || !S?.duel && edge(7), zap: b(6) || b(7), toss: edge(6) || edge(7), grab: edge(2) || edge(3), ping: edge(10) || edge(11), duck: edge(1), low: false };
 	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
 	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
 	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.shop = true; if (edge(2)) ui.expert = true; if (edge(4)) ui.turn = -1; if (edge(5)) ui.turn = 1;
@@ -41,16 +41,17 @@ function readPad(gp, dt) {
 	return o;
 }
 function readKeys(dt) {
+	const duel = !!(S && S.duel), shot = duel && mouse.two; if (shot) turn2 = 1 - turn2;
 	const k = (...a) => a.some(q => keys[q]) ? 1 : 0, p = (...a) => a.some(q => pressed.includes(q)), m = locked() ? .0022 : 0;
-	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: mouse.one || p('KeyZ', 'KeyQ'), two: mouse.two || p('KeyX'), grab: p('KeyE'), ping: p('KeyV'), duck: false, low: !!k('KeyC', 'ShiftLeft', 'ShiftRight') };
+	const o = { mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), lx: mouse.x * m + (k('ArrowRight') - k('ArrowLeft')) * dt * 2.4, ly: mouse.y * m + (k('ArrowDown') - k('ArrowUp')) * dt * 1.7, jump: p('Space'), one: !duel && mouse.one || shot && turn2 === 1 || p('KeyZ', 'KeyQ'), two: !duel && mouse.two || shot && turn2 === 0 || p('KeyX'), zap: mouse.one || mouse.held && locked() || !!k('KeyF') || p('KeyF'), toss: mouse.one || p('KeyF'), grab: p('KeyE'), ping: p('KeyV'), duck: false, low: !!k('KeyC', 'ShiftLeft', 'ShiftRight') };
 	if (p('ArrowLeft', 'KeyA')) ui.left = true; if (p('ArrowRight', 'KeyD')) ui.right = true; if (p('ArrowUp', 'KeyW')) ui.up = true; if (p('ArrowDown', 'KeyS')) ui.down = true;
 	if (p('Enter', 'Space')) ui.ok = true; if (p('Escape')) ui.back = ui.esc = true; if (p('KeyT')) ui.hints = true; if (p('KeyB')) ui.expert = true; if (p('KeyR')) ui.again = true; if (p('KeyM')) ui.music = true; if (p('KeyG')) ui.shop = true; if (p('KeyQ')) ui.turn = -1; if (p('KeyE', 'Tab')) ui.turn = 1; if (p('KeyP')) ui.start = true;
 	if (p('BracketRight')) ui.skip = 1; if (p('BracketLeft')) ui.skip = -1;
-	mouse = { x: 0, y: 0, one: false, two: false }; pressed = [];
+	mouse = { x: 0, y: 0, one: false, two: false, held: mouse.held }; pressed = [];
 	return o;
 }
-const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, grab: a.grab || b.grab, ping: a.ping || b.ping, duck: a.duck || b.duck, low: a.low || b.low });
-const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, grab: false, ping: false, duck: false, low: false });
+const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, zap: a.zap || b.zap, toss: a.toss || b.toss, grab: a.grab || b.grab, ping: a.ping || b.ping, duck: a.duck || b.duck, low: a.low || b.low });
+const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, zap: false, toss: false, grab: false, ping: false, duck: false, low: false });
 const ducked = [false, false]; // a controller or the screen turns crouching on and off; a key holds it
 let owner = [[], []], usesPad = false; // which controllers each robot listens to, and whether the last thing touched was a controller
 function readAll(dt) {
@@ -72,7 +73,8 @@ const BOMB = '<svg viewBox="0 0 40 40"><path d="M24 11q3-7 9-5" fill="none" stro
 const ARROW = '<svg viewBox="0 0 80 80"><path class="f" d="M54 14l24 26-24 26q7-26 0-52z" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/><circle cx="32" cy="40" r="25" fill="#10141f" stroke="#fff" stroke-width="3"/><circle class="c" cx="32" cy="40" r="14.5" fill="none" stroke-width="6"/><circle class="f" cx="32" cy="40" r="4.5"/></svg>'; // the ring of a marker, with an arrow to the right
 const news = [0, 0]; // when each player's short message goes away
 function tell(i, text, s) { const e = $('h' + i).querySelector('.news'); e.textContent = text; e.classList.add('on'); news[i] = time + s; }
-for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="tip"></div><div class="near">${SWEEPER}</div><div class="point">${ARROW}</div>`;
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="big"></div><div class="tip"></div><div class="near">${SWEEPER}</div><div class="point">${ARROW}</div>`;
+function big(text) { for (const h of ['h0', 'h1']) { const e = $(h).querySelector('.big'); e.textContent = text; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); } } // the countdown
 function frames() { // where each robot's picture goes, in page pixels
 	const W = innerWidth, H = innerHeight;
 	if (!S || S.players.length !== 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
@@ -82,7 +84,7 @@ function frames() { // where each robot's picture goes, in page pixels
 function layout() {
 	const f = frames(), two = f.length > 1, on = screen !== 'menu' && screen !== 'shop'; f.forEach((q, i) => Object.assign($('h' + i).style, { display: on ? 'block' : 'none', left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' })); if (!two || !on) $('h1').style.display = 'none';
 	const s = $('seam').style; s.display = on && two ? 'block' : 'none'; Object.assign(s, set.split === 'side' ? { left: f[0].w + 'px', top: 0, width: (innerWidth - 2 * f[0].w) + 'px', height: '100%' } : { left: 0, top: f[0].h + 'px', width: '100%', height: (innerHeight - 2 * f[0].h) + 'px' });
-	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
+	$('top').style.display = on ? 'flex' : 'none'; $('touch').classList.toggle('on', screen === 'play' && touching()); $('touch').classList.toggle('duel', !!(S && S.duel)); $('score').classList.toggle('on', !!(S && S.duel) && screen === 'play'); document.body.classList.toggle('touch', TOUCH.on); if (!on) $('fuse').classList.remove('on'); $('hint').style.display = on && set.hints && screen !== 'result' ? 'block' : 'none';
 }
 const views = []; // what each robot's picture was drawn from, for pointTo
 function pointTo(i) { // where on this player's half to put an arrow toward the friend's marker, from the middle in pixels. Nothing when the marker is in the picture
@@ -95,13 +97,13 @@ function resize() { const dpr = Math.min(2, devicePixelRatio || 1); view.size(in
 addEventListener('resize', () => { resize(); draw(0); });
 const write = (e, t) => { if (e.textContent !== t) e.textContent = t; }; // setting the same words again would make the browser lay the page out again on every picture
 function hud() {
-	const def = SETS[mode][room]; write($('where'), `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : '') + (S.on.moon ? ' · Moon gravity' : '')); write($('count'), `★ ${S.got} / ${S.stars.length}`); write($('hint'), def.hint);
+	const def = SETS[mode][room]; write($('where'), (S.duel ? def.name : `Room ${room + 1} of ${SETS[mode].length}` + (set.hints ? `: ${def.name}` : '')) + (S.on.moon ? ' · Moon gravity' : '')); write($('count'), S.duel ? '' : `★ ${S.got} / ${S.stars.length}`); if (S.duel) { const [a, m, b] = $('score').children; write(a, '' + S.duel.score[0]); write(m, `first to ${S.duel.to}`); write(b, '' + S.duel.score[1]); } write($('hint'), def.hint);
 	const B = S.bomb, ticking = !!B && B.on && !S.winT && !S.blown, left = B ? Math.ceil(B.left) : 0; $('fuse').classList.toggle('on', ticking); $('fuse').classList.toggle('hurry', ticking && left <= 10); if (ticking) write($('fuse').lastChild, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
 	const light = S.boxes.filter(b => !b.fixed); // what a robot can pick up here
 	S.players.forEach((p, i) => {
-		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.querySelector('.cross').style.opacity = p.out ? 0 : full ? .35 : 1;
+		const h = $('h' + i), a = S.aim(p), full = !!p.hold; h.classList.toggle('safe', !!S.duel && p.safe > 0 && !p.out); h.querySelector('.cross').style.opacity = p.out ? 0 : full ? .35 : 1;
 		['l', 'r'].forEach((c, n) => { const q = h.querySelector('.' + c); q.style.stroke = view.COL[p.keys[n]]; q.classList.toggle('on', !full && !!S.fits(p, p.keys[n], a)); });
-		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb && !b.mouse) ? 'Box' : light.some(b => b.mouse) ? 'Mouse' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
+		if (!i && touching()) { if (S.duel) write($('tzap'), full ? 'Throw' : 'Zap'); ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb && !b.mouse) ? 'Box' : light.some(b => b.mouse) ? 'Mouse' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
 		const t = S.blown, reach = t ? view.reaches(v.len(v.sub(p.p, B.box.p))) : 0; h.querySelector('.flash').style.opacity = t ? Math.max(.5 - t * 6, Math.min(.92, Math.max(0, t - reach + .06) * 9) * Math.max(0, 1 - Math.max(0, t - reach - .12) * 1.15)) : 0; // a blink when it goes off, and then the fire, when it gets here
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
 		howTo(i, p);
@@ -115,8 +117,8 @@ function hud() {
 const did = { throws: [false, false], ducks: [false, false] };
 function howTo(i, p) {
 	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), due = k => !!def[k] && !did[k][i] && (def === SETS[mode].find(q => q[k]) || !store.get('did-' + k, false)), over = S.winT || S.blown || S.caught || p.out;
-	if (p.low && def.ducks) didIt('ducks', i); const k = over ? null : p.hold && due('throws') ? 'throws' : S.sweeper && meet < 9 ? 'sweeper' : !p.hold && due('ducks') && roomT < 40 ? 'ducks' : def.teach && taught && roomT < 40 ? 'teach' : null; e.classList.toggle('on', !!k); e.classList.toggle('new', k === 'teach' || k === 'sweeper'); if (!k) return;
-	const it = p.hold && p.hold.bomb ? 'the bomb' : p.hold && p.hold.mouse ? 'the mouse' : 'the box', by = !i && touching() ? 0 : owner[i].length > 0 && (mode === 1 || usesPad) ? 1 : 2;
+	if (p.low && def.ducks) didIt('ducks', i); const k = over ? null : p.hold && due('throws') ? 'throws' : S.sweeper && meet < 9 ? 'sweeper' : !p.hold && due('ducks') && roomT < 40 ? 'ducks' : def.teach && taught && roomT < (S.duel ? 9 : 40) ? 'teach' : null; e.classList.toggle('on', !!k); e.classList.toggle('new', k === 'teach' || k === 'sweeper'); if (!k) return;
+	const it = p.hold && p.hold.bomb ? 'the bomb' : p.hold && p.hold.mouse ? 'the mouse' : 'the box', by = !i && touching() ? 0 : owner[i].length > 0 && (mode || usesPad) ? 1 : 2;
 	const t = k === 'teach' || k === 'sweeper' ? teachOf(k === 'teach' ? def.teach : k).replace(/\{(.*?)\}/g, (_, q) => q.split('|')[by]) : (k === 'throws' ? [`Tap <b>Throw</b> to throw ${it}`, `<b>Left or right trigger</b> throws ${it}. X puts it down`, `<b>Left or right click</b> throws ${it}. E puts it down`] : ['Tap <b>Crouch</b> to get down low. Tap it again to stand up', '<b>B</b> crouches. Press it again to stand up', 'Hold <b>C</b> or <b>Shift</b> to crouch'])[by]; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
 }
 // What each new thing does, shown in the first room that has it (teach in rooms.js) until it has been used, or for 40 seconds. In braces: the words for a phone, a controller and a keyboard.
@@ -131,30 +133,31 @@ const TEACH = {
 	watcher2: '<b>New: the watcher.</b> It zaps you in the purple light. Behind a box you carry (pick it up with {the Box button|X|E}) or behind your friend the purple stops, and you are safe',
 	behind: '<b>Watchers can\'t see behind them.</b> A box in the back knocks one over, and so does landing on its head',
 	sweeper: '<b>Watch out for the Sweeper!</b> It thinks you\'re trash, so don\'t let it touch you. It sweeps up portals it rolls through, too',
+	duel: '{Tap or hold <b>Zap</b> to fire|<b>Triggers</b> zap|<b>Left click</b> zaps}. {The other two make|<b>LB</b> and <b>RB</b> make|<b>Right click</b> makes} portals. First to 5 wins',
 	dazzle: '<b>Light blinds a watcher.</b> Shine it in its eyes, and don\'t step in the way of it',
 };
 const teachOf = k => mode && TEACH[k + 2] || TEACH[k]; // some things are worded differently for two
-const LEARNED = { behind: e => e.t === 'bonk', dazzle: e => e.t === 'dazzle', clock: e => e.t === 'tock' && e.left <= 1, bubbles: e => e.t === 'ride' && e.i >= 0, moon: (e, S) => e.t === 'jump' && S.on.moon, mouse: (e, S) => e.t === 'drop' && S.boxes.some(b => b.mouse && v.len(v.sub(b.p, e.p)) < .1), watcher: (e, S) => S.players.some(p => p.hold && S.watchers.some(w => S.inLane(w, p))) };
+const LEARNED = { duel: e => e.t === 'point', behind: e => e.t === 'bonk', dazzle: e => e.t === 'dazzle', clock: e => e.t === 'tock' && e.left <= 1, bubbles: e => e.t === 'ride' && e.i >= 0, moon: (e, S) => e.t === 'jump' && S.on.moon, mouse: (e, S) => e.t === 'drop' && S.boxes.some(b => b.mouse && v.len(v.sub(b.p, e.p)) < .1), watcher: (e, S) => S.players.some(p => p.hold && S.watchers.some(w => S.inLane(w, p))) };
 function didIt(k, i) { if (!did[k][i]) { did[k][i] = true; store.set('did-' + k, true); } }
 
 /* ---------- menus ---------- */
 const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
-const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`]];
+const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`], ['Battle', 'Blue against Red', `<svg viewBox="-92 0 184 80">${bot(-62, '#74c0fc', '#1c7ed6')}${bot(62, '#ffa8a8', '#e03131')}<path d="M6 12l-20 30h14l-8 26 24-34h-14z" fill="#ffd43b" stroke="#e8a700" stroke-width="3" stroke-linejoin="round"/></svg>`]];
 let leaf = {}; const LEAF = 20, leaves = i => TOUCH.on ? Math.max(1, Math.ceil((SETS[i].length - 1) / LEAF)) : 1, leafOf = (i, n) => Math.min(Math.floor(n / LEAF), leaves(i) - 1), onLeaf = i => leaf[i] ?? leafOf(i, pick[i]); // on a phone the rooms come 20 at a time, so their buttons stay big enough to tap. One room left over goes on the last page
 function drawMenu() {
 	$('star').innerHTML = `Star shop<b>★ ${purse()}</b>`; $('star').classList.toggle('on', canBuy());
 	$('expert').innerHTML = SWEEPER + (set.expert ? 'Expert mode is on: <span>the Sweeper chases you</span>' : 'Expert mode is off'); $('expert').classList.toggle('on', set.expert);
-	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).filter((q, n) => leafOf(i, n) === onLeaf(i)).join('')}${leaves(i) > 1 ? `<em data-leaf="${(onLeaf(i) + 1) % leaves(i)}">${onLeaf(i) < leaves(i) - 1 ? 'More' : 'Back'}</em>` : ''}</div></div>`).join('');
+	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}${i > 1 ? ' wide' : ''}" data-i="${i}">${c[2]}<div><b>${c[0]}</b><small>${c[1]}</small></div><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${i > 1 ? r.name : n + 1}</i>`).filter((q, n) => leafOf(i, n) === onLeaf(i)).join('')}${leaves(i) > 1 ? `<em data-leaf="${(onLeaf(i) + 1) % leaves(i)}">${onLeaf(i) < leaves(i) - 1 ? 'More' : 'Back'}</em>` : ''}</div></div>`).join('');
 	const n = pads.length, r = SETS[sel][pick[sel]];
 	if (TOUCH.on) {
-		$('say').innerHTML = need ? '2 Players needs a controller: connect one, then press a button on it.' : 'Tap a room number to play it' + (innerHeight > innerWidth ? '. It works best with the phone sideways' : '');
+		$('say').innerHTML = need ? `${CARDS[sel][0]} needs a controller: connect one, then press a button on it.` : 'Tap a room number to play it' + (innerHeight > innerWidth ? '. It works best with the phone sideways' : '');
 		$('keys').innerHTML = `Left thumb moves, right thumb drags to look. Tap <b>blue</b> or <b>red</b> to shoot a portal, or hold it and drag to aim, then let go.${n ? `<br><b>${n === 1 ? 'Controller' : n + ' controllers'} found.</b>` : ''}`; return;
 	}
-	$('say').innerHTML = (sel === 1 && !n ? '2 Players needs at least one controller. Press a button on it to wake it up.' : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel === 1 && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
-	const keyboard = !n || sel === 1 && n === 1; // only what somebody is about to use
+	$('say').innerHTML = (sel && !n ? `${CARDS[sel][0]} needs at least one controller. Press a button on it to wake it up.` : `${sel > 1 ? r.name : `Room ${pick[sel] + 1}${set.hints ? ': ' + r.name : ''}`} &nbsp;·&nbsp; ${n ? n + (n === 1 ? ' controller' : ' controllers') + ' found' : 'No controller found: press a button on it, or use the keyboard and mouse'}${sel && n === 1 ? '. Player 1 uses the keyboard and mouse' : ''}`);
+	const keyboard = !n || sel && n === 1; // only what somebody is about to use
 	$('keys').innerHTML = [
-		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, triggers shoot portals, B crouches, X picks up',
-		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, left and right click shoot portals, C crouches, E picks up',
+		n && '<b>Controller:</b> left stick moves, right stick looks, A jumps, ' + (sel > 1 ? 'triggers zap, LB and RB make portals' : 'triggers shoot portals') + ', B crouches, X picks up',
+		keyboard && '<b>Keyboard and mouse:</b> W A S D moves, mouse looks, Space jumps, ' + (sel > 1 ? 'left click zaps, right click makes portals' : 'left and right click shoot portals') + ', C crouches, E picks up',
 		n ? 'Left stick picks a game and a room, A starts it, Y opens the star shop, X turns expert mode on or off, Start opens settings' : 'Arrow keys pick a game and a room, Enter starts it, G opens the star shop, B turns expert mode on or off, P opens settings',
 	].filter(Boolean).join('<br>');
 }
@@ -175,16 +178,16 @@ $('tpause').addEventListener('pointerdown', e => { e.stopPropagation(); e.preven
 document.addEventListener('visibilitychange', () => { if (document.hidden && TOUCH.on && screen === 'play') openPause(); if (!document.hidden && screen === 'play') { guard = null; awake(true); } }); // leaving the page lets the dimming lock go
 
 function rows() {
-	const two = S && mode === 1 && from !== 'menu' || from === 'menu', who = n => two ? `Player ${n + 1}: ` : '', cap = s => s[0].toUpperCase() + s.slice(1), out = [];
-	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], ['Start the room over', '', () => load(room, true)]); else out.push(['Back', '', () => goMenu()]);
+	const two = S && mode && from !== 'menu' || from === 'menu', who = n => two ? `Player ${n + 1}: ` : '', cap = s => s[0].toUpperCase() + s.slice(1), out = [];
+	if (from !== 'menu') out.push(['Keep playing', '', () => resume()], [S.duel ? 'Start the battle over' : 'Start the room over', '', () => load(room, true)]); else out.push(['Back', '', () => goMenu()]);
 	for (const n of two ? [0, 1] : [0]) out.push([cap(who(n) + 'look speed'), `<span class="step"><i data-d="-1">−</i>${set.look[n]}<i data-d="1">+</i></span>`, null, d => { set.look[n] = v.clamp(set.look[n] + d, 1, 10); }], [cap(who(n) + 'look up and down'), set.flip[n] ? 'flipped' : 'normal', null, () => { set.flip[n] = !set.flip[n]; }]);
 	if (two) out.push(['Split screen', set.split === 'side' ? 'side by side' : 'top and bottom', null, () => { set.split = set.split === 'side' ? 'stack' : 'side'; }], ['Swap controllers', set.swap ? 'swapped' : 'no', null, () => { set.swap = !set.swap; }]);
-	out.push(['Expert mode', set.expert ? 'the Sweeper chases you' : 'off', null, toggleExpert]);
+	if (from === 'menu' || !S.duel) out.push(['Expert mode', set.expert ? 'the Sweeper chases you' : 'off', null, toggleExpert]);
 	out.push(['Names and hints', set.hints ? 'on' : 'off', null, () => { set.hints = !set.hints; }], ['Music', set.music ? TUNES[set.songs] : 'off', null, pickMusic], ...(set.music ? [['Music volume', `<span class="step"><i data-d="-1">−</i>${set.volume}<i data-d="1">+</i></span>`, null, d => { SND.music.volume = set.volume = v.clamp(set.volume + d, 1, 10); SND.music.playing = true; }]] : []), ['Narrator', set.voice ? 'on' : 'off', null, () => { TESS.on = set.voice = !set.voice; }]);
 	if (from !== 'menu') out.push(['Main menu', '', () => goMenu()]);
 	return out;
 }
-function toggleExpert() { set.expert = !set.expert; meet = 0; save(); if (S && S !== demo) S.setExpert(set.expert); SND.play({ t: set.expert ? 'rev' : 'move' }); if (screen === 'menu') drawMenu(); }
+function toggleExpert() { set.expert = !set.expert; meet = 0; save(); if (S && S !== demo && !S.duel) S.setExpert(set.expert); SND.play({ t: set.expert ? 'rev' : 'move' }); if (screen === 'menu') drawMenu(); }
 const TUNES = { all: 'all songs', ambient: 'ambient', beats: 'beats' };
 function pickMusic(d) { const q = [...Object.keys(TUNES), 'off'], n = q[(q.indexOf(set.music ? set.songs : 'off') + d + q.length) % q.length]; SND.music.on = set.music = n !== 'off'; if (set.music) SND.music.pick = set.songs = n; SND.music.playing = true; } // you hear what you pick while the settings are open
 function toggleMusic() { set.music = !set.music; SND.music.on = set.music; save(); }
@@ -193,18 +196,18 @@ function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save();
 $('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; const d = +(e.target.dataset.d || 0); if (!d && r.querySelector('.step')) { drawRows(); return; } useRow(d); });
 function openPause() {
 	TESS.hush(); 	from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows();
-	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start the room over` + [SETS[mode][room].teach, set.expert && 'sweeper'].filter(Boolean).map(k => '<br>' + teachOf(k).replace(/\{(.*?)\}/g, (_, q) => q.split('|')[TOUCH.on ? 0 : pads.length ? 1 : 2])).join(''));
+	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start over` + [SETS[mode][room].teach, set.expert && !S.duel && 'sweeper'].filter(Boolean).map(k => '<br>' + teachOf(k).replace(/\{(.*?)\}/g, (_, q) => q.split('|')[TOUCH.on ? 0 : pads.length ? 1 : 2])).join(''));
 }
-function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
+function resume() { show('play'); if (!pads.length || mode && pads.length < 2) lock(); }
 $('fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); $('fs').blur(); });
 let shrunk = -1e9; // On Android the back button may only leave full screen, so that pauses a room too, and a back step arriving with it doesn't undo the pause
 document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (!document.fullscreenElement && TOUCH.on && screen === 'play') { shrunk = performance.now(); openPause(); } });
 
 /* ---------- rooms ---------- */
 let met = false; // whether she has said hello since the page opened
-function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); for (const e of document.querySelectorAll('.tip')) e.classList.remove('on'); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (was !== SETS[mode][room]) for (const k in did) did[k].fill(false); taught = !!SETS[mode][room].teach; if (!met) { met = true; store.set('met-tess', true); } }
+function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode ? 2 : 1, set.expert && mode < 2); ducked.fill(false); caughtT = paws = 0; news.fill(0); for (const e of document.querySelectorAll('.tip')) e.classList.remove('on'); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (was !== SETS[mode][room]) for (const k in did) did[k].fill(false); taught = !!SETS[mode][room].teach; if (!met) { met = true; store.set('met-tess', true); } }
 function begin() {
-	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
+	need = sel > 0 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
 	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
 	SND.play({ t: 'pick' }); mode = sel; load(pick[sel]);
 }
@@ -213,7 +216,12 @@ function makeDemo() { // the room turning slowly behind the menu
 	demo = S = PB.Sim(SOLO[7], 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
 	const put = (k, c, n, up) => { S.portals[k] = { k, c, n, up, r: v.cross(up, n), age: 1 }; }; put('b', [4.5, 4, 4], [0, 0, 1], [0, 1, 0]); put('r', [18, 5, 6.5], [-1, 0, 0], [0, 1, 0]); view.build(S);
 }
+function finishBattle() { // who won, and how many battles each has won so far on this device
+	const w = S.duel.won, won = store.get('battles', [0, 0]), [a, b] = S.duel.score, t = Math.round(roomT); won[w]++; store.set('battles', won); $('rtitle').innerHTML = `<span style="color:${WHO[w + 1][1]}">${WHO[w + 1][0]} wins!</span>`;
+	$('rstats').innerHTML = `${Math.max(a, b)} to ${Math.min(a, b)} &nbsp;·&nbsp; ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}<br>Battles won: Blue ${won[0]}, Red ${won[1]}`; rich = false; TESS.won(S, {}); again = 0; show('result'); drawPicks();
+}
 function finish() {
+	if (S.duel) { finishBattle(); return; }
 	const def = SETS[mode][room], k = 'best-' + mode + '-' + def.name, old = store.get(k, null), t = Math.round(roomT), now = { d: S.shots, t, s: S.got }, clock = q => `${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`;
 	const best = old ? { d: Math.min(old.d, now.d), t: Math.min(old.t, t), s: Math.max(old.s, now.s) } : now; store.set(k, best);
 	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
@@ -223,8 +231,8 @@ function finish() {
 	TESS.won(S, { last, best: !!old && t < old.t, slow: t > 240 }); again = 0; show('result'); drawPicks();
 }
 let again = 0, rich = false; // the button picked after a win, and whether new stars can buy something
-const choices = () => { const shop = rich ? [['Star shop', openShop]] : []; return room === SETS[mode].length - 1 ? [['Main menu', next], ...shop, ['Play it again', () => load(room)]] : [['Next room', next], ...shop, ['Play it again', () => load(room)], ['Main menu', goMenu]]; };
-const settled = () => S.winT > 1.5; // so a jump pressed as the room ends doesn't pick a button
+const choices = () => { if (S.duel) return [['Rematch', () => load(room)], ['Next arena', () => load(room + 1)], ['Main menu', goMenu]]; const shop = rich ? [['Star shop', openShop]] : []; return room === SETS[mode].length - 1 ? [['Main menu', next], ...shop, ['Play it again', () => load(room)]] : [['Next room', next], ...shop, ['Play it again', () => load(room)], ['Main menu', goMenu]]; };
+const settled = () => S.winT > (S.duel ? 3.2 : 1.5); // so a jump pressed as the room ends doesn't pick a button
 function drawPicks() {
 	$('rpicks').innerHTML = choices().map((c, i) => `<button class="choice${i ? '' : ' main'}${i === again ? ' sel' : ''}" data-i="${i}">${c[0]}</button>`).join('');
 	$('rkeys').textContent = `Left and right choose, ${pads.length ? 'A' : 'Enter'} selects`;
@@ -278,8 +286,9 @@ function tick(dt) {
 	time += dt; const inp = readAll(dt);
 	if (ui.music) { toggleMusic(); if (screen === 'pause') drawRows(); }
 	if (screen === 'menu') {
-		if (ui.left || ui.right) { sel = v.clamp(sel + (ui.right ? 1 : -1), 0, 1); SND.play({ t: 'move' }); drawMenu(); }
-		if (ui.up || ui.down) { const n = SETS[sel].length; pick[sel] = (pick[sel] + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawMenu(); }
+		if (sel > 1 && (ui.left && pick[2] || ui.right)) { pick[2] = Math.min(ARENAS.length - 1, pick[2] + (ui.right ? 1 : -1)); SND.play({ t: 'move' }); drawMenu(); } // the arenas lie side by side
+		else if (ui.left || ui.right || sel > 1 && (ui.up || ui.down)) { sel = sel > 1 ? (ui.left || ui.up ? 1 : 0) : v.clamp(sel + (ui.right ? 1 : -1), 0, 2); SND.play({ t: 'move' }); drawMenu(); }
+		else if (ui.up || ui.down) { const n = SETS[sel].length; pick[sel] = (pick[sel] + (ui.down ? 1 : n - 1)) % n; SND.play({ t: 'move' }); drawMenu(); }
 		if (shown !== pads.length) { shown = pads.length; need = false; drawMenu(); }
 		if (ui.hints) { set.hints = !set.hints; save(); drawMenu(); } if (ui.expert) toggleExpert(); if (ui.start) openPause(); else if (ui.shop) openShop(); else if (ui.ok) begin(); return;
 	}
@@ -291,7 +300,7 @@ function tick(dt) {
 		if (ui.start || ui.esc && !locked()) { openPause(); return; }
 		if (pads.length < pad0) { pad0 = pads.length; openPause(); $('ptitle').textContent = 'Controller lost'; return; } if (pads.length !== pad0) { pad0 = pads.length; layout(); }
 		if (ui.again) { load(room, true); return; } if (ui.skip) { load(room + ui.skip); return; }
-		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
+		S.players.forEach((p, i) => { const q = inp[i] || none(), k = .4 + set.look[i] * .12; S.turnLook(p, q.lx * k, q.ly * k * (set.flip[i] ? -1 : 1)); if (q.duck) ducked[i] = !ducked[i]; if (q.jump) ducked[i] = false; Object.assign(p.in, { mx: q.mx, mz: q.mz, crouch: ducked[i] || q.low }); for (const b of ['jump', 'one', 'two', 'zap', 'toss', 'grab', 'ping']) if (q[b]) p.in[b] = true; });
 		roomT += dt; if (S.sweeper) meet += dt;
 	}
 	if (screen === 'shop') { shopTick(dt); if (screen !== 'shop') return; }
@@ -320,11 +329,12 @@ function tick(dt) {
 		if (e.t === 'boom') S.players.forEach((p, i) => { rumble(i, 1, 1200); tell(i, 'Boom! Too late', 3); }); if (e.t === 'fuse') S.players.forEach((p, i) => tell(i, 'Get home before the bomb goes off!', 3)); if (e.t === 'tick' && e.left <= 5) S.players.forEach((p, i) => rumble(i, .25, 70));
 		if (e.t === 'sweep') tell(e.i, S.events.filter(q => q.t === 'sweep' && q.i === e.i).length > 1 ? 'The Sweeper swept up your portals!' : 'The Sweeper swept up your portal!', 2.5);
 		if (e.t === 'throw' && SETS[mode][room].throws) didIt('throws', e.i);
-		if (e.t === 'zap') { if (e.by < 0) tell(e.i, 'The watcher saw you!', 3); else if (e.by === e.i) tell(e.i, 'Kaboom! Your shot bounced off a mirror and hit you', 3); else { tell(e.i, 'Your friend blew you to bits!', 3); tell(e.by, 'You blew up your friend!', 3); } } if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The Sweeper got you!' : 'The Sweeper got your friend!', 3));
+		if (e.t === 'count') big(e.n); if (e.t === 'go') big('Go!'); if (e.t === 'point') { const [w, l] = [WHO[e.i + 1][0], WHO[e.lost + 1][0]], q = $('score').children[e.i * 2]; q.classList.remove('up'); void q.offsetWidth; q.classList.add('up'); rumble(e.i, .4, 160); tell(e.lost, e.own ? 'Your own zap got you!' : { zap: `${w} zapped you!`, swim: `You fell in! Point for ${w}`, box: `${w} hit you with a box!`, stomp: `${w} landed on your head!` }[e.how], 2.6); tell(e.i, e.own ? `${l} zapped itself! Point for you` : { zap: `You zapped ${l}!`, swim: `${l} fell in! Point for you`, box: `Box shot! You got ${l}`, stomp: `You squashed ${l}!` }[e.how], 2.6); }
+		if (e.t === 'zap' && !S.duel) { if (e.by < 0) tell(e.i, 'The watcher saw you!', 3); else if (e.by === e.i) tell(e.i, 'Kaboom! Your shot bounced off a mirror and hit you', 3); else { tell(e.i, 'Your friend blew you to bits!', 3); tell(e.by, 'You blew up your friend!', 3); } } if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The Sweeper got you!' : 'The Sweeper got your friend!', 3));
 	}
 	if (S.sweeper && Math.floor(S.sweeper.walk / .4) !== paws) { paws = Math.floor(S.sweeper.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.sweeper.p)))) / 10; if (near > 0) SND.play({ t: 'roll', near }); }
 	S.events.length = 0; TESS.tick(dt, screen === 'play' ? S : null); SND.fast(screen === 'play' ? Math.max(...S.players.map(p => v.len(p.v))) : 0);
-	if (S.winT > .9 && screen === 'play') finish();
+	if (S.winT > (S.duel ? 2.4 : .9) && screen === 'play') finish();
 }
 function wreck(p, dt) { // a robot in pieces sees them fly from a step back, on the side with the most room
 	if (!p.cam) { let best = 0; for (const a of [0, .7, -.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) { const y = p.yaw + a, d = v.norm([Math.sin(y), .42, Math.cos(y)]), t = Math.min(2.9, S.cast(p.p, d, 3.2, S.hard).t - .3); if (t > best + .4) { best = t; p.cam = { d, far: t, t: 0 }; } } p.cam = p.cam || { d: [0, 1, 0], far: .5, t: 0 }; }

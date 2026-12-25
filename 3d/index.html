@@ -37,6 +37,10 @@
 	#fuse { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: none; align-items: center; gap: .35em; font: 800 clamp(20px, 3.6vh, 38px)/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; background: #10141fd9; border-radius: 14px; padding: .28em .6em .28em .4em; pointer-events: none; }
 	#fuse.on { display: flex; } #fuse svg { height: 1.15em; } #fuse.hurry { background: #c92a2a; animation: hurry 1s infinite; } @keyframes hurry { 0%, 60% { transform: translateX(-50%) scale(1); } 12% { transform: translateX(-50%) scale(1.16); } }
 	#fuse.on ~ #hint { top: clamp(54px, 7.4vh, 78px); }
+	#score { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: none; align-items: center; gap: .3em; font: 800 clamp(26px, 5vh, 54px)/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; } #score.on { display: flex; }
+	#score b { min-width: 1.25em; text-align: center; padding: .1em .15em; border-radius: .28em; color: #10141f; background: #74c0fc; } #score b:last-child { background: #ffa8a8; } #score b.up { animation: up .5s; } @keyframes up { 30% { transform: scale(1.5); } } #score span { font-size: .34em; color: #fff; background: #10141fd9; border-radius: .7em; padding: .4em .7em; }
+	.hud .big { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); font: 900 clamp(70px, 22vh, 220px)/1 system-ui, sans-serif; color: var(--sun); text-shadow: 0 4px 0 #10141f, 0 0 30px #10141f; opacity: 0; pointer-events: none; } .hud .big.on { animation: big .9s both; } @keyframes big { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); } 25%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.8); } }
+	.hud.safe { box-shadow: inset 0 0 0 5px #fff9, inset 0 0 60px 12px #74c0fc; } #h1.safe { box-shadow: inset 0 0 0 5px #fff9, inset 0 0 60px 12px #ffa8a8; }
 	#hint { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); width: min(720px, 86vw); text-align: center; font: 600 clamp(13px, 2vh, 18px)/1.4 system-ui, sans-serif; background: #10141fc4; border-radius: 12px; padding: 9px 16px; display: none; pointer-events: none; }
 	.panel { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: safe center; gap: min(2.4vh, 20px); padding: 2vh 20px; background: linear-gradient(#10141f99, #10141fcc); overflow: auto; touch-action: pan-y; }
 	.panel.on { display: flex; }
@@ -50,6 +54,8 @@
 	.card svg { height: clamp(56px, 13vh, 110px); display: block; margin: 0 auto 6px; }
 	.card b { display: block; font-size: clamp(22px, 4vh, 34px); }
 	.card small { display: block; color: var(--soft); font-size: clamp(12px, 1.9vh, 16px); margin: 2px 0 12px; }
+	.card > div:not(.rooms) { display: contents; } .card.wide > div:not(.rooms) { display: block; }
+	.card.wide { width: calc(min(920px, 88vw) + 24px); display: flex; align-items: center; gap: 18px; padding: 10px 18px; text-align: left; } .card.wide svg { height: clamp(44px, 8vh, 72px); margin: 0; flex: none; } .card.wide small { margin: 2px 0 0; } .card.wide .rooms { flex: 1; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; } .card.wide .rooms i { font-size: clamp(13px, 1.9vh, 17px); height: 42px; line-height: 38px; }
 	.rooms { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
 	.rooms i, .rooms em { font: 700 15px system-ui, sans-serif; height: 32px; line-height: 28px; border-radius: 9px; border: 2px solid var(--line); background: var(--ink); color: #cdd6e6; }
 	.rooms i.done { border-color: #51cf66; }
@@ -91,6 +97,7 @@
 	#tjump { --x: 22px; --y: 20px; width: 80px; height: 80px; background: #2f9e449c; font-size: 16px; }
 	#tone { --x: 118px; --y: 26px; background: #2f8cff9c; }
 	#ttwo { --x: 100px; --y: 104px; background: #ff4d4d9c; }
+	#tzap { --x: 178px; --y: 92px; width: 76px; height: 76px; background: #f59f00b0; font-size: 17px; display: none; } #touch.duel #tzap { display: flex; }
 	#tduck, #tgrab { --x: 22px; --y: 112px; width: 60px; height: 60px; background: #5d69859c; font-size: 13px; }
 	#tduck.low { background: #fffc; color: #1d2433; text-shadow: none; }
 	#tgrab { --y: 184px; background: #e8a7009c; opacity: .45; }
@@ -122,6 +129,7 @@
 	body.touch .cards { gap: 14px; flex-wrap: nowrap; width: 100%; }
 	body.touch .card { flex: 1 1 0; min-width: 0; max-width: 460px; padding: 12px 10px; }
 	body.touch .rooms { gap: 4px; }
+	body.touch .cards { flex-wrap: wrap; } body.touch .card.wide { flex: 1 1 100%; max-width: 934px; padding: 6px 10px; gap: 10px; } body.touch .card.wide svg { height: 34px; } body.touch .card.wide .rooms i { font-size: 13px; height: 40px; line-height: 36px; }
 	body.touch .rooms i, body.touch .rooms em { height: 40px; line-height: 36px; } .rooms em { grid-column: span 2; color: var(--sun); } .rooms i:nth-child(21) ~ em { grid-column: auto; min-width: 0; font-size: 11px; letter-spacing: -.3px; }
 	body.touch .list { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 	body.touch .row { min-height: 44px; align-items: center; font-size: 15px; gap: 8px; }
@@ -130,9 +138,11 @@
 	body.touch .step i { width: 38px; line-height: 34px; }
 	body.touch #pause .keys, body.touch #rkeys { display: none; }
 	body.touch #menu { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+	body.touch .hud .big { top: 67%; font-size: min(22vh, 20vw); } @media (orientation: landscape) { body.touch #h1 .big { left: 22%; } } /* clear of the buttons */
+	body.touch #score { top: calc(50px + env(safe-area-inset-top)); font-size: 26px; }
 	body.touch .choice.sel { box-shadow: none; }
-	@media (orientation: portrait) { #expert span { display: block; } body.touch #expert { font-size: 13px; text-align: left; padding-block: 5px; } body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(13vw, 64px); white-space: nowrap; } body.touch #menu { padding-top: calc(66px + env(safe-area-inset-top)); } body.touch .cards { flex-direction: column; align-items: center; } body.touch .card { width: 100%; flex: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } .rooms em, .rooms i:nth-child(21) ~ em { grid-column: auto; font-size: 13px; letter-spacing: 0; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card small { margin-bottom: 8px; } body.touch .list { grid-template-columns: 1fr; } }
-	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 350px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg { height: 38px; margin-bottom: 2px; } body.touch #expert { padding-block: 4px; text-align: left; } #expert span { display: block; } body.touch .card b { font-size: 20px; } body.touch .card small { margin-bottom: 8px; } }
+	@media (orientation: portrait) { #expert span { display: block; } body.touch #expert { font-size: 13px; text-align: left; padding-block: 5px; } body.touch #fuse { left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); } body.touch #fuse.on ~ #hint { top: calc(96px + env(safe-area-inset-top)); } body.touch #menu h1 { font-size: min(12vw, 60px); white-space: nowrap; } body.touch #menu { gap: 10px; padding-top: calc(62px + env(safe-area-inset-top)); padding-bottom: 6px; border-bottom: calc(66px + env(safe-area-inset-bottom)) solid transparent; } /* the menu scrolls above the two buttons at the bottom, never under them */ body.touch #keys { line-height: 1.4; } body.touch .cards { flex-direction: column; align-items: center; flex-wrap: nowrap; gap: 10px; } body.touch .card, body.touch .card.wide { width: 100%; flex: none; } body.touch .card { padding: 10px 14px; } body.touch .card small { display: none; } body.touch .rooms { grid-template-columns: repeat(7, 1fr); } .rooms em, .rooms i:nth-child(21) ~ em { grid-column: auto; font-size: 13px; letter-spacing: 0; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 40px; margin: 0 10px 0 0; } body.touch .card.wide { flex-wrap: wrap; justify-content: center; gap: 6px 4px; padding: 8px 10px; } body.touch .card.wide b { font-size: 24px; } body.touch .card.wide .rooms { flex: 1 1 100%; gap: 5px; } body.touch .card.wide .rooms i { height: 44px; line-height: 1.15; display: flex; align-items: center; justify-content: center; } body.touch .card .rooms { margin-top: 6px; } body.touch .card.wide .rooms { margin: 0; } body.touch .hud .big { top: 24%; } body.touch .list { grid-template-columns: 1fr; } }
+	@media (max-height: 420px) { body.touch #menu { padding-bottom: 10px; } body.touch #keys { max-width: calc(100vw - 350px); line-height: 1.4; } body.touch #menu h1 { font-size: 34px; } body.touch .card svg, body.touch .card b { display: inline-block; vertical-align: middle; } body.touch .card svg { height: 28px; margin: 0 8px 0 0; } body.touch .cards { gap: 8px 14px; } body.touch .card { padding: 6px 10px 8px; } body.touch .card.wide { padding: 4px 10px; } body.touch #expert { padding-block: 4px; text-align: left; } #expert span { display: block; } body.touch .card b { font-size: 20px; } body.touch .card small { display: none; } body.touch .card .rooms { margin-top: 4px; } body.touch .card.wide .rooms { margin: 0; } body.touch #menu { gap: 6px; } }
 	#sorry { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 20px; background: #10141f; z-index: 9; }
 </style>
 </head>
@@ -149,6 +159,7 @@
 <div class="hud" id="h0"></div><div class="hud" id="h1"></div><div id="seam"></div>
 <div id="top"><div id="where"></div><div id="count"></div></div>
 <div id="fuse"></div>
+<div id="score"><b></b><span></span><b></b></div>
 <div id="hint"></div>
 <div class="panel" id="menu">
 	<h1>Portal Bots<span>3D</span></h1>
@@ -169,6 +180,7 @@
 	<div class="tb" id="tjump" data-k="jump">Jump</div>
 	<div class="tb" id="tone" data-k="one"></div>
 	<div class="tb" id="ttwo" data-k="two"></div>
+	<div class="tb" id="tzap" data-k="zap">Zap</div>
 	<div class="tb" id="tduck" data-k="duck">Crouch</div>
 	<div class="tb" id="tgrab" data-k="grab">Box</div>
 	<div id="tpause"></div>

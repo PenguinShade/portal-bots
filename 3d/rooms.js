@@ -587,6 +587,45 @@ const COOP = [
 // swap: the two robots trade places, words included, so that each of them is about as often the one who waits
 for (const r of COOP) if (r.swap) { const build = r.build; r.hint = r.hint.replace(/Red|Blue/g, q => q === 'Red' ? 'Blue' : 'Red'); r.build = b => { build(b); b.room.starts.reverse(); for (const e of b.room.exits) if (e.who != null) e.who = 1 - e.who; }; }
 
-const api = { SOLO, COOP };
+// Battles for two: the first robot to score wins. Each arena is built twice, the second time turned halfway round, so neither robot has the better side.
+const arena = (name, hint, size, plan) => ({ name, hint, duel: 5, teach: 'duel', size, build(b) {
+	const [W, , D] = size, a = {
+		fill(x0, y0, z0, x1, y1, z1, t) { b.fill(x0, y0, z0, x1, y1, z1, t).fill(W - 1 - x1, y0, D - 1 - z1, W - 1 - x0, y1, D - 1 - z0, t); return a; },
+		start(x, y, z, yaw) { b.start(x, y, z, yaw).start(W - 1 - x, y, D - 1 - z, yaw + 180); return a; },
+		pad(x, y, z, v) { b.pad(x, y, z, v).pad(W - 1 - x, y, D - 1 - z, v); return a; },
+		box(x, y, z) { b.box(x, y, z).box(W - 1 - x, y, D - 1 - z); return a; },
+		vent(x, y, z, d) { b.vent(x, y, z, d).vent(W - 1 - x, y, D - 1 - z, [-d[0], d[1], -d[2]]); return a; },
+	}; plan(a, b);
+} });
+const ARENAS = [
+	arena('Hall of mirrors', 'A zap bounces off a mirror. So does the one you just fired.', [17, 7, 23], (a, b) => {
+		a.fill(0, 1, 7, 0, 4, 15, MIRROR); // a long mirror on each side, so a zap can go round the block in the middle
+		a.fill(0, 1, 2, 0, 3, 5, WHITE).fill(16, 1, 2, 16, 3, 5, WHITE).fill(3, 1, 0, 13, 4, 0, WHITE);
+		b.fill(6, 1, 10, 10, 3, 12, DARK).fill(6, 3, 10, 10, 3, 12, WHITE); // the block in the middle: jump up there from a pad
+		a.fill(3, 1, 5, 4, 2, 5, DARK).fill(12, 1, 5, 13, 2, 5, DARK).fill(8, 1, 6, 8, 2, 7, DARK);
+		a.pad(3, 1, 10, 12.6).start(8, 1, 2, FWD).start(2, 1, 2, FWD).start(14, 1, 2, FWD);
+	}),
+	arena('Pool party', 'Falling in counts. Look up: the ceiling takes portals.', [19, 9, 19], (a, b) => {
+		b.fill(4, 0, 4, 14, 0, 14, WATER).fill(8, 0, 8, 10, 0, 10, WHITE).fill(3, 8, 3, 15, 8, 15, WHITE); // an island in a pool under a white ceiling
+		a.fill(5, 0, 8, 6, 0, 10, DARK).fill(8, 0, 4, 10, 0, 6, DARK); // stepping stones
+		a.fill(3, 1, 0, 15, 4, 0, WHITE).fill(0, 1, 6, 0, 4, 12, WHITE);
+		b.fill(9, 1, 9, 9, 2, 9, DARK); a.fill(5, 1, 3, 7, 1, 3, DARK).fill(13, 1, 2, 13, 2, 3, DARK).fill(2, 1, 5, 2, 2, 6, DARK);
+		a.pad(1, 1, 9, 15).start(9, 1, 1, FWD).start(1, 1, 1, FWD).start(17, 1, 1, FWD);
+	}),
+	arena('Moon base', 'Somebody should press that button.', [17, 11, 21], (a, b) => {
+		b.fill(7, 1, 9, 9, 1, 11, DARK).button(8, 2, 10, 'moon', 8); // step on it and everybody floats for a while
+		a.fill(1, 4, 1, 5, 4, 4, GLASS).fill(11, 4, 1, 15, 4, 4, GLASS).fill(6, 7, 1, 10, 7, 3, DARK).vent(3, 0, 6, [0, 1, 0]); // glass shelves with a stream of bubbles up to them
+		a.fill(4, 1, 0, 12, 9, 0, WHITE).fill(0, 1, 8, 0, 8, 12, WHITE); a.fill(5, 1, 6, 5, 3, 6, DARK).fill(11, 1, 5, 11, 2, 6, DARK).fill(13, 1, 8, 14, 2, 8, DARK).fill(8, 1, 5, 8, 2, 5, DARK);
+		a.start(8, 1, 2, FWD).start(2, 1, 2, FWD).start(14, 1, 2, FWD);
+	}),
+	arena('Rabbit holes', 'Crouch to get into the holes. Boxes stop zaps, and boxes fly.', [17, 5, 19], (a, b) => {
+		a.fill(3, 1, 5, 7, 3, 5, DARK).fill(5, 1, 5, 5, 1, 5, AIR).fill(3, 2, 5, 4, 3, 5, GLASS).fill(10, 1, 5, 13, 3, 5, DARK).fill(12, 1, 5, 12, 1, 5, AIR); // walls with a hole at the bottom, and a window
+		a.fill(1, 1, 8, 3, 3, 8, DARK).fill(2, 1, 8, 2, 1, 8, AIR).fill(5, 1, 7, 5, 3, 8, DARK).fill(5, 1, 8, 5, 1, 8, AIR);
+		b.fill(7, 1, 9, 9, 3, 9, DARK); a.fill(4, 1, 0, 12, 3, 0, WHITE).fill(0, 1, 2, 0, 3, 7, WHITE);
+		a.box(6, 1, 2).box(10, 1, 2).start(8, 1, 1, FWD).start(2, 1, 1, FWD).start(14, 1, 1, FWD);
+	}),
+];
+
+const api = { SOLO, COOP, ARENAS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ROOMS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

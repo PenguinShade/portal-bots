@@ -14,6 +14,12 @@ jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy: # three machines at once, so a push is live sooner
+      matrix:
+        include:
+          - { part: laptop, play: laptop loading }
+          - { part: phone, play: phone phone-sideways }
+          - { part: extras, play: shop-phone shop-phone-sideways shop-laptop battle-phone battle-phone-sideways battle-laptop }
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
     steps:
@@ -24,11 +30,11 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Play the 3D game's screens
-        run: npm run test:gallery
+        run: npm run test:gallery -- ${{ matrix.play }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: gallery
+          name: gallery-${{ matrix.part }}
           path: gallery
   deploy:
     needs: screens
@@ -48,6 +54,8 @@ jobs:
         run: node test/voice-3d.js
       - name: Check the star shop's prices
         run: node test/gear-3d.js
+      - name: Fight battles in every arena
+        run: node test/battle-3d.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

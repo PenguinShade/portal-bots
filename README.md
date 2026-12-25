@@ -111,6 +111,8 @@ Mark a room that explains something `teach: 'clock'` (or another key of `TEACH` 
 
 **Tess** (Testing, Evaluation and Sarcasm System) is the robot who runs the tests. She talks while you play and teases you about what just happened: a missed shot, a swim, a bomb, a friend who got home first. Her words show at the bottom of the screen too, so the game works with the sound off. Each of her jokes about a moment comes up once before any comes back, even if you close the game in between. She never gives hints. Narrator in Settings or the pause menu turns her off.
 
+**Battle** puts Blue against Red in one of four arenas: Hall of mirrors, Pool party, Moon base and Rabbit holes. The first to 5 points wins. You score by zapping the other robot, hitting it with a thrown box or landing on its head. If you fall in the water or your own zap comes back and hits you, the point goes to your friend. Zaps bounce off mirrors, go through portals and glass, and fizzle when they hit a wall. After each point the robot that blew up comes back out of sight, with a shield for a moment. The triggers zap (hold one to keep zapping) and LB and RB make the portals. With the mouse, left click zaps and right click makes one portal, then the other; F zaps too. On a phone there is a Zap button. The arenas are at the bottom of `3d/rooms.js`: draw one half of the floor and the other half is the same, turned round, so both robots get the same chances.
+
 **The star shop** (Y on a controller, G on a keyboard, or the button on the menu) sells hats, faces, things for the back, and funnier explosions for the stars you have found. Each star counts once, and what you buy fits all three robots. Nothing in it changes how the game plays. To add something, see the top of `3d/gear.js`.
 
 After a win you can go on to the next room, play the same one again (to get a missed star, say) or go to the main menu.
@@ -136,10 +138,12 @@ The two halves of the mark in the middle of the screen light up when that portal
 
 `node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, with and without the Sweeper, and checks that walking, jumping and portals alone can't skip the puzzles.
 
-`npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
+`npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, with the screens split over three machines to be done sooner, and a failure in either 3D test keeps the live game as it was.
 
 `node test/voice-3d.js` checks that each of Tess's lines has a recording of the same words. After changing a line, record it again: the top of `tools/record-voice.mjs` says how. Her voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 license), a free voice maker, with a robot effect added. The publish workflow runs this check too.
 
 `node test/gear-3d.js` checks that the star shop's prices fit the number of stars in the game. The publish workflow runs it.
 
-`npm run test:speed` times how long each 3D room takes to draw at 4K on your graphics card, with portals open. A screen that shows 60 pictures a second leaves 16.7 ms for each.
+`node test/battle-3d.js` checks the battle's rules and lets two simple robots fight in every arena, to see that neither side has it easier. The publish workflow runs it.
+
+`npm run test:speed` times how long each 3D room and arena takes to draw at 4K on your graphics card, with portals open. A screen that shows 60 pictures a second leaves 16.7 ms for each.

@@ -328,7 +328,7 @@ window.View = function (canvas) {
 			const flip = new T.Matrix4().set(1 - 2 * x * x, -2 * x * y, -2 * x * z, d * x, -2 * x * y, 1 - 2 * y * y, -2 * y * z, d * y, -2 * x * z, -2 * y * z, 1 - 2 * z * z, d * z, 0, 0, 0, 1);
 			return { P, at, flip, shape: plane, hw: P.hw, hh: P.hh, linked: true, mirror: true };
 		});
-		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [], watchers: [], fans: [], tubes: [], foam: null };
+		items = { bots: [], boxes: [], gates: [], buttons: [], pads: [], exits: [], stars: [], targets: [], wires: wires(S), beams: [], blobs: [], pings: [], tracers: [], marks: [], watchers: [], fans: [], tubes: [], foam: null, zaps: [], shields: [] };
 		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
 		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); scene.add(q.g); outfit(q, p, wornBy(p)); q.grow = 1; items.bots.push(q); }
@@ -360,6 +360,11 @@ window.View = function (canvas) {
 		for (let i = 0; i < 16; i++) { const g = new T.Group(); const a = new T.Mesh(beamGeo, core), b = new T.Mesh(beamGeo, halo); a.scale.set(.035, .035, 1); b.scale.set(.11, .11, 1); b.renderOrder = 4; g.add(a, b); g.visible = false; scene.add(g); items.beams.push(g); }
 		for (let i = 0; i < S.players.length + S.boxes.length + 1; i++) { const q = mesh(plane, mBlob); q.rotation.x = -Math.PI / 2; q.renderOrder = 1; scene.add(q); items.blobs.push(q); }
 		for (let i = 0; i < 2; i++) { const m = basic({ color: S.players[i] && S.players[i].who != null ? SKIN[i + 1][0] : '#ffd43b', transparent: true, opacity: .9, depthTest: false }), g = new T.Group(); g.add(mesh(new T.TorusGeometry(.35, .045, 8, 28), m), mesh(ball, m, 0, 0, 0, .09)); g.children[0].userData.own = true; g.visible = false; g.renderOrder = 9; scene.add(g); items.pings.push(g); }
+		if (S.duel) { // zaps: a white spark in a colored glow with a tail, and the bubble round a robot that has just come back
+			const tailGeo = new T.CylinderGeometry(0, 1, 1, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, .5), white = basic({ color: '#fff', transparent: true, depthWrite: false });
+			for (let i = 0; i < 16; i++) { const g = new T.Group(), glow = basic({ color: '#fff', transparent: true, opacity: .6, depthWrite: false }), tails = [mesh(tailGeo, glow), mesh(tailGeo, white)], halo = mesh(ball, glow, 0, 0, 0, .2), core = mesh(ball, white, 0, 0, 0, .12); core.renderOrder = tails[1].renderOrder = 1; g.add(halo, core, ...tails); g.visible = false; g.renderOrder = 6; scene.add(g); items.zaps.push({ g, glow, tails, halo }); }
+			for (const p of S.players) { const m = basic({ color: SKIN[p.who + 1][0], transparent: true, opacity: .3, depthWrite: false }), g = mesh(ball, m, 0, 0, 0, .95, 1.15, .95); g.visible = false; g.renderOrder = 5; scene.add(g); items.shields.push({ g, m }); }
+		}
 		for (let i = 0; i < 24; i++) { const m = basic({ color: '#fff', transparent: true, depthWrite: false }), q = new T.Mesh(beamGeo, m); q.visible = false; q.renderOrder = 6; scene.add(q); items.tracers.push({ q, m, t: 0 }); }
 		for (const k in doors) scene.add(doors[k].g);
 		scene.add(bits); live.length = 0;
@@ -384,6 +389,7 @@ window.View = function (canvas) {
 		}
 		if (e.t === 'zap') { burst(e.p, 40, ['#ffe066', '#ffffff', '#ff922b', '#ff6b6b'], 6, 2, 1.2, .5); const q = items.bots[e.i]; fling(q.loose, e); if (q.boom && q.boom !== 'fireworks') SND.play({ t: q.boom }); if (q.boom === 'confetti') for (const at of [.02, .3, .6]) soon.push({ at, f: () => burst(V.add(e.p, [0, .4 + at, 0]), 110, PARTY, 4.5, 5, 1.6, 2.4, 3) }); if (q.boom === 'fireworks') for (let i = 0; i < 6; i++) { const a = i * 2.4, up = Math.min(3.4, S.cast(e.p, [0, 1, 0], 5, S.hard).t - .6), at = V.add(e.p, [Math.cos(a) * .9, up * (.6 + i % 3 * .2), Math.sin(a) * .9]), c = PARTY[i]; soon.push({ at: .05 + i * .3, f: () => { for (let k = 0; k < 8; k++) burst(V.add(e.p, V.mul(V.sub(at, e.p), k / 8)), 1, ['#fff3bf'], .3, 0, .6, .35, 0); } }, { at: .22 + i * .3, f: () => { burst(at, 60, [c, c, '#ffffff'], 5.5, .6, 1.1, 1.3, 1.6); SND.play({ t: 'firework' }); } }); } }
 		if (e.t === 'stare') { const q = items.tracers.sort((a, b) => a.t - b.t)[0]; q.t = 1.6; q.m.color.set('#ff4d4d'); q.q.position.set(...e.from); q.q.lookAt(...e.to); q.len = V.len(V.sub(e.to, e.from)); }
+		if (e.t === 'ricochet') burst(e.p, 12, ['#ffffff', SKIN[e.i + 1][0]], 3, .4, .7, .3); if (e.t === 'hop') burst(e.p, 12, [SKIN[e.i + 1][0], '#ffffff'], 2.4, .3, .8, .4); if (e.t === 'fizz') burst(e.p, 8, [SKIN[e.i + 1][0], '#ffffff', '#aab3c5'], 2.2, .8, .6, .35); if (e.t === 'ting') burst(e.p, 16, ['#ffffff', '#ffe066'], 3.4, .8, .7, .35); if (e.t === 'clash') burst(e.p, 40, [SKIN[1][0], SKIN[2][0], '#ffffff', '#ffe066'], 5, .6, 1.1, .6);
 		if (e.t === 'bonk') burst(e.p, 34, ['#ffe066', '#b197fc', '#ffffff'], 3.4, 2.5, 1.2, .9); if (e.t === 'dazzle') burst(e.p, 18, ['#ffe066', '#ffffff'], 2.4, .5, .9, .5); if (e.t === 'plop') burst(e.p, 14, ['#d5f8ff', '#66d9e8'], 2, .5, .9, .5); if (e.t === 'moon') for (let i = 0; i < 40; i++) burst([Math.random() * S.W, 1 + Math.random() * (S.H - 2), Math.random() * S.D], 1, ['#fff3bf', '#ffffff'], .6, .4, .7, 1.4);
 		if (e.t === 'whole') { burst(V.add(e.p, [0, .8, 0]), 26, ['#ffe066', '#ffffff', '#74c0fc'], 2.6, 1.5, .9, .6); items.bots[e.i].grow = .05; }
 		if (e.t === 'open') burst(V.add(e.p, V.mul(e.n, .1)), 26, [COL[e.k], '#ffffff'], 3.4, 0, .9, .5);
@@ -398,7 +404,7 @@ window.View = function (canvas) {
 		if (e.t === 'boom') { live.length = 0; burst(e.p, 190, ['#fff3bf', '#ffd43b', '#ff922b', '#e8590c', '#495057'], 17, 7, 3.6, 1.8); burst(e.p, 120, ['#e6d9b8', '#5c6887', '#434d69', '#86bfe4'], 13, 10, 5, 2.4); }
 		if (e.t === 'blast') { const f = items.puffs.sort((a, b) => a.at - b.at)[0]; f.at = S.blown; f.q.position.set(...e.p); f.q.rotation.set(e.p[0], e.p[2], 0); }
 		if (e.t === 'blast') burst(e.p, 60, ['#ffd43b', '#ff922b', '#e8590c', '#5c6887', '#e6d9b8'], 9, 4, 3.6, 1.3);
-		if (e.t === 'win') for (const p of S.players) burst(V.add(p.p, [0, 1, 0]), 110, PARTY, 5, 5, 1.7, 2.2);
+		if (e.t === 'win') for (const p of S.players) if (e.i == null || e.i === p.i) burst(V.add(p.p, [0, 1, 0]), 110, PARTY, 5, 5, 1.7, 2.2);
 	}
 
 	function foam(time) { // the bubbles, each at its own place in the stream
@@ -444,6 +450,8 @@ window.View = function (canvas) {
 		items.beams.forEach((g, i) => { const b = S.beams[i]; g.visible = !!b; if (!b) return; g.position.set(...b.a); g.lookAt(...b.b); g.scale.z = Math.max(.01, V.len(V.sub(b.b, b.a))); });
 		items.blobs[items.blobs.length - 1].visible = false;
 		[...S.players, ...S.boxes, ...S.sweeper && S.sweeper.climb < .5 && S.sweeper.swim < .5 ? [S.sweeper] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || b.out || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.sweeper ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
+		items.zaps.forEach(({ g, glow, tails, halo }, i) => { const b = S.balls[i]; g.visible = !!b; if (!b) return; const k = b.turns ? 0 : Math.exp(-b.age * 9); g.position.set(...V.add(b.p, V.mul(b.off, k))); glow.color.set(SKIN[b.i + 1][1]); const to = V.add(g.position.toArray(), V.mul(b.d, -1)); tails.forEach((q, n) => { q.lookAt(...to); q.scale.set(n ? .08 : .17, n ? .08 : .17, Math.max(.01, Math.min(n ? 1.1 : 1.8, b.run))); }); halo.scale.setScalar(.19 + .035 * Math.sin(time * 40 + i)); });
+		items.shields.forEach(({ g, m }, i) => { const p = S.players[i]; g.visible = p.safe > 0 && !p.out; g.position.set(...p.p); m.opacity = p.safe < .5 ? .14 + .14 * Math.sin(time * 40) : .28; });
 		items.pings.forEach((g, i) => { const p = S.pings.find(q => q.i === i); g.visible = !!p; if (p) { g.position.set(...p.p); g.userData.size = 1 + .25 * Math.sin(time * 9); } });
 		for (const q of items.tracers) { q.t = Math.max(0, q.t - dt * 6); q.q.visible = q.t > 0; q.m.opacity = q.t; q.q.scale.set(.03 * q.t + .005, .03 * q.t + .005, q.len || 1); }
 		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= (b.g == null ? 9 : b.g) * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
@@ -490,6 +498,7 @@ window.View = function (canvas) {
 		for (const m of mats) { m.stencilRef = level; m.side = back && m.userData.side === T.FrontSide ? T.BackSide : m.userData.side; }
 		for (const k in doors) doors[k].ring.material.uniforms.fill.value = !doors[k].linked || !deep || doors[k].s < .99 && false ? 1 : 0;
 		const mine = who == null ? null : items.bots[who], seen = mine && [mine.g.visible, mine.twin.visible]; if (mine) { const inside = e => e && V.len(V.sub(eye, e)) < .12; mine.g.visible = !inside(mine.eyes[0]); mine.twin.visible = seen[1] && !inside(mine.eyes[1]); } // never draw the copy of yourself that you are looking out of, always draw the others
+		items.shields.forEach(({ g }, i) => { g.visible = i !== who && S.players[i].safe > 0 && !S.players[i].out; }); // you look out of your own bubble
 		for (const g of items.pings) if (g.visible) { const s = Math.max(1, V.len(V.sub(eye, g.position.toArray())) * .07) * (g.userData.size || 1); g.lookAt(...eye); g.scale.setScalar(s); g.updateMatrixWorld(true); }
 		for (const q of items.bots) for (const [g, f] of [[q.g, q.face], [q.twin, q.twinFace]]) if (g.visible) f.visible = v3.copy(me.setFromMatrixPosition(cam.matrixWorld)).applyMatrix4(m4.copy(g.matrixWorld).invert()).z < 0; // a face never shows through the back of a head that a portal cuts open
 		R.clippingPlanes = [plane]; R.render(scene, cam);

@@ -3,13 +3,13 @@
 'use strict';
 const $ = id => document.getElementById(id), box = $('touch'), stick = $('stick'), knob = $('knob');
 const R = 52, SLACK = 9, TURN = .0052; // stick size and how far a held button moves before it aims, in page pixels; radians for each pixel dragged
-const NOW = { jump: 1, duck: 1 }; // these work as the finger lands
+const NOW = { jump: 1, duck: 1, zap: 1 }; // these work as the finger lands
 const fingers = new Map(); let look = [0, 0], tap = {};
 const api = { on: matchMedia('(pointer: coarse)').matches, moved: () => {},
 	set(on) { if (api.on === on) return; api.on = on; if (!on) api.clear(); api.moved(); },
 	clear() { for (const f of fingers.values()) if (f.b) f.b.classList.remove('on'); fingers.clear(); look = [0, 0]; tap = {}; rest(); },
 	read() {
-		const o = { mx: 0, mz: 0, lx: look[0] * TURN, ly: look[1] * TURN * .85, jump: !!tap.jump, one: !!tap.one, two: !!tap.two, grab: !!tap.grab, ping: false, duck: !!tap.duck, low: false };
+		const o = { mx: 0, mz: 0, lx: look[0] * TURN, ly: look[1] * TURN * .85, jump: !!tap.jump, one: !!tap.one, two: !!tap.two, grab: !!tap.grab, zap: !!tap.zap || [...fingers.values()].some(f => f.b && f.b.dataset.k === 'zap'), toss: !!tap.zap, ping: false, duck: !!tap.duck, low: false };
 		for (const f of fingers.values()) if (f.move) { const m = Math.hypot(f.dx, f.dy), k = m < R * .14 ? 0 : Math.min(1, m / (R * .85)); if (k) { o.mx = f.dx / m * k; o.mz = -f.dy / m * k; } }
 		look = [0, 0]; tap = {}; return o;
 	} };

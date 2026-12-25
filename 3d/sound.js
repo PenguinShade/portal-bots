@@ -48,6 +48,8 @@ function play(e) {
 	if (t === 'drop') beep(420, 300, .07, 'triangle', .08);
 	if (t === 'throw') beep(300, 620, .12, 'triangle', .1);
 	if (t === 'no') beep(200, 170, .07, 'square', .035);
+	if (t === 'pew') beep(e.i ? 1250 : 1500, e.i ? 330 : 420, .12, 'square', .045); if (t === 'ricochet') { beep(1900, 2700, .09, 'triangle', .09); beep(2500, 3300, .12, 'sine', .04, .04); } if (t === 'hop') beep(480, 1300, .13, 'sine', .08); if (t === 'fizz') beep(320, 120, .06, 'square', .02); if (t === 'ting') { beep(2300, 2200, .16, 'triangle', .08); beep(3100, 3000, .1, 'sine', .04); } if (t === 'clash') { beep(1300, 180, .22, 'sawtooth', .08); beep(2400, 1200, .12, 'triangle', .07); }
+	if (t === 'count') beep(440, 440, .16, 'square', .06); if (t === 'go') { beep(880, 880, .4, 'square', .06); beep(1320, 1320, .4, 'triangle', .06); } if (t === 'point') [523, 784].forEach((f, i) => beep(f, f, .14, 'triangle', .1, .35 + i * .1));
 	if (t === 'splash') { beep(520, 90, .3, 'sine', .15); beep(900, 200, .22, 'triangle', .06, .05); }
 	if (t === 'zap') { // a bang, then gears tinkling on the floor and one spring that won't stop
 		boom(.17, .8); beep(1400, 90, .22, 'sawtooth', .08); for (let i = 0; i < 13; i++) { const f = 900 + Math.random() * 2600; beep(f, f * .985, .05 + Math.random() * .16, 'triangle', .07 * (1 - i / 20), .32 + i * .1 + Math.random() * .09); } boing(.5, .1); boing(1.15, .05);
