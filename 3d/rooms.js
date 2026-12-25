@@ -343,9 +343,10 @@ const COOP = [
 	{ name: 'Round the corner', hint: 'Red is shut in. There is a light wall Red can use, but Blue can only see it in the mirror.', size: [21, 10, 20], build(b) {
 		b.fill(10, 1, 1, 10, 8, 12, GLASS).fill(1, 1, 13, 19, 8, 13, DARK).fill(1, 2, 13, 4, 4, 13, GLASS).fill(5, 1, 14, 7, 4, 14, WHITE).fill(1, 1, 19, 8, 4, 19, MIRROR);
 		b.fill(11, 1, 0, 19, 4, 0, WHITE).fill(20, 1, 4, 20, 4, 9, WHITE);
-		b.fill(8, 1, 13, 9, 3, 13, AIR).gate(8, 1, 13, 9, 3, 13, 'purple', 2).button(15, 1, 16, 'purple');
+		b.fill(8, 1, 13, 9, 3, 13, AIR).gate(8, 1, 13, 9, 3, 13, 'purple', 2);
+		b.fill(16, 1, 14, 19, 3, 18, DARK).fill(20, 4, 14, 20, 7, 18, WHITE).fill(11, 1, 19, 15, 4, 19, WHITE).button(18, 4, 16, 'purple'); // Red's own puzzle, once out
 		b.start(4, 1, 4, FWD).start(15, 1, 4, FWD).exit(6, 1, 17, 0).exit(12, 1, 17, 1);
-		b.star(9, 1, 1).star(19, 1, 12).star(18, 1, 15);
+		b.star(9, 1, 1).star(19, 1, 12).star(19, 4, 14);
 	} },
 	{ name: 'Catch!', throws: true, hint: 'Blue has the box and Red has the button. The portal buttons throw what you carry.', size: [17, 11, 18], build(b) {
 		b.fill(8, 1, 1, 8, 3, 11, DARK).fill(1, 1, 12, 15, 9, 12, DARK).fill(3, 1, 12, 5, 3, 12, AIR).gate(3, 1, 12, 5, 3, 12, 'green', 2).fill(11, 1, 12, 13, 3, 12, AIR).gate(11, 1, 12, 13, 3, 12, 'green', 2);
@@ -353,7 +354,7 @@ const COOP = [
 		b.start(5, 1, 3, FWD).start(11, 1, 3, FWD).exit(4, 1, 15, 0).exit(12, 1, 15, 1);
 		b.star(1, 1, 11).star(15, 1, 11).star(8, 4, 6);
 	} },
-	{ name: 'Jack-in-the-box', hint: 'Look down through the floor bars. Someone has to stand on them, and someone has to open them.', size: [17, 14, 20], build(b) {
+	{ name: 'Jack-in-the-box', swap: true, hint: 'Look down through the floor bars. Someone has to stand on them, and someone has to open them.', size: [17, 14, 20], build(b) {
 		b.fill(1, 1, 1, 15, 2, 18, DARK).fill(1, 3, 8, 7, 7, 18, DARK).fill(8, 3, 1, 8, 12, 18, GLASS).fill(8, 3, 10, 15, 12, 10, DARK);
 		b.fill(3, 1, 5, 4, 2, 6, AIR).gate(3, 2, 5, 4, 2, 6, 'green', 1).pad(3.5, 1, 5.5, 18).button(13, 3, 6, 'green');
 		b.fill(9, 3, 0, 15, 6, 0, WHITE).fill(9, 3, 19, 15, 6, 19, WHITE).fill(1, 3, 0, 7, 6, 0, WHITE).fill(0, 3, 1, 0, 6, 6, WHITE);
@@ -376,11 +377,11 @@ const COOP = [
 		b.start(2.5, 1, 2, FWD).start(9, 2, 5, 90).exit(11, 2, 3.5, 0).exit(11, 2, 5.5, 1);
 		b.star(3, 1, 7).star(12, 2, 6).star(6, 2, 3);
 	} },
-	{ name: 'Crossroads', hint: 'Red\'s gate needs both lights blocked at the same time. Find the one place where a single robot can do that.', size: [19, 10, 17], build(b) {
+	{ name: 'Crossroads', swap: true, hint: 'Red\'s gate needs both lights blocked at the same time. Find the one place where a single robot can do that.', size: [19, 10, 17], build(b) {
 		b.fill(1, 1, 1, 17, 2, 15, DARK).fill(1, 2, 4, 9, 2, 15, AIR).fill(1, 1, 4, 9, 1, 15, WATER).fill(4, 1, 9, 5, 2, 10, DARK).fill(10, 3, 1, 10, 8, 15, GLASS);
 		b.emitter(0, 3, 9, [1, 0, 0]).receiver(10, 3, 9, [-1, 0, 0], 'orange').emitter(5, 3, 0, [0, 0, 1]).receiver(5, 3, 16, [0, 0, -1], 'orange');
 		b.fill(3, 9, 8, 6, 9, 11, WHITE).fill(1, 3, 0, 3, 6, 0, WHITE).fill(0, 3, 1, 0, 6, 6, WHITE).fill(7, 9, 1, 9, 9, 4, WHITE);
-		b.fill(11, 3, 5, 17, 8, 5, DARK).fill(13, 3, 5, 15, 5, 5, AIR).gate(13, 3, 5, 15, 5, 5, 'orange', 2, true).button(14, 3, 12, 'green').fill(10, 3, 1, 10, 5, 2, AIR).gate(10, 3, 1, 10, 5, 2, 'green', 0);
+		b.fill(11, 3, 5, 17, 8, 5, DARK).fill(13, 3, 5, 15, 5, 5, AIR).gate(13, 3, 5, 15, 5, 5, 'orange', 2, true).fill(10, 3, 6, 10, 8, 15, DARK).fill(15, 3, 9, 17, 5, 12, DARK).fill(18, 6, 9, 18, 8, 12, WHITE).fill(11, 3, 16, 17, 6, 16, WHITE).button(16, 6, 11, 'green').fill(10, 3, 1, 10, 5, 2, AIR).gate(10, 3, 1, 10, 5, 2, 'green', 0);
 		b.start(7, 3, 2, FWD).start(12, 3, 3, FWD).exit(16, 3, 2, 0).exit(12, 3, 14, 1);
 		b.star(9, 3, 3).star(4, 3, 10).star(17, 3, 7);
 	} },
@@ -392,7 +393,7 @@ const COOP = [
 		b.start(1, 1, 4, 270).start(12, 1, 3, FWD).exit(5, 3, 21, 0).exit(12, 8, 21, 1);
 		b.star(6, 1, 1).star(15, 1, 1).star(15, 8, 15);
 	} },
-	{ name: 'Spin cycle', hint: 'Red can keep Blue falling faster and faster. Then Red moves the way out to where only Red can see.', size: [15, 16, 30], build(b) {
+	{ name: 'Spin cycle', swap: true, hint: 'Red can keep Blue falling faster and faster. Then Red moves the way out to where only Red can see.', size: [15, 16, 30], build(b) {
 		b.fill(1, 0, 1, 5, 0, 6, WHITE).fill(1, 15, 1, 5, 15, 6, WHITE).fill(1, 1, 7, 5, 14, 8, DARK).fill(1, 5, 8, 5, 6, 8, WHITE).fill(6, 1, 1, 6, 14, 28, GLASS);
 		b.fill(1, 1, 9, 5, 1, 21, WATER).fill(1, 1, 22, 5, 2, 28, DARK).button(2, 3, 25, 'purple');
 		b.fill(7, 1, 22, 13, 14, 22, DARK).fill(9, 1, 22, 11, 3, 22, AIR).gate(9, 1, 22, 11, 3, 22, 'purple', 2).fill(0, 3, 10, 0, 6, 16, WHITE);
@@ -457,10 +458,11 @@ const COOP = [
 		b.start(8, 1, 4, FWD).start(11, 1, 4, FWD).exit(5, 1, 23, 0).exit(13, 1, 23, 1);
 		b.star(16, 1, 2).star(16, 1, 15).star(2, 1, 25);
 	} },
-	{ name: 'Two jobs at once', hint: 'Red\'s way needs the button down and the light blocked, both at the same moment. Blue has to be quick, and running is too slow.', size: [19, 9, 32], build(b) {
+	{ name: 'Two jobs at once', swap: true, hint: 'Red\'s way needs the button down and the light blocked, both at the same moment. Blue has to be quick, and running is too slow.', size: [19, 9, 32], build(b) {
 		b.fill(9, 1, 1, 9, 7, 30, GLASS).button(2, 1, 3, 'green', 2.6).emitter(0, 1, 21, [1, 0, 0]).receiver(9, 1, 21, [-1, 0, 0], 'orange').fill(1, 1, 0, 6, 4, 0, WHITE).fill(0, 1, 16, 0, 4, 20, WHITE);
 		b.fill(10, 1, 10, 17, 7, 10, DARK).fill(12, 1, 10, 14, 3, 10, AIR).gate(12, 1, 9.8, 14, 3, 9.8, 'green', 2).gate(12, 1, 10.2, 14, 3, 10.2, 'orange', 2, true); // two sets of bars in one doorway: nobody fits between them
-		b.fill(1, 1, 25, 8, 7, 25, DARK).fill(3, 1, 25, 5, 3, 25, AIR).gate(3, 1, 25, 5, 3, 25, ['orange', 'purple'], 2).button(13, 1, 20, 'purple');
+		b.fill(1, 1, 25, 8, 7, 25, DARK).fill(3, 1, 25, 5, 3, 25, AIR).gate(3, 1, 25, 5, 3, 25, ['orange', 'purple'], 2);
+		b.fill(9, 1, 11, 9, 7, 30, DARK).fill(14, 1, 17, 17, 3, 22, DARK).fill(18, 4, 17, 18, 7, 22, WHITE).fill(11, 1, 31, 16, 4, 31, WHITE).button(16, 4, 20, 'purple'); // the next puzzle, for the one who got through
 		b.start(5, 1, 6, FWD).start(13, 1, 4, FWD).exit(4, 1, 28, 0).exit(13, 1, 28, 1);
 		b.star(8, 1, 12).star(17, 1, 1).star(17, 1, 24);
 	} },
@@ -478,7 +480,7 @@ const COOP = [
 		b.start(4, 1, 9, 0).start(12, 1, 4, FWD).exit(4, 1, 21, 0).exit(9, 1, 24, 1);
 		b.star(1, 1, 12).star(12, 2, 13).star(1, 1, 24);
 	} },
-	{ name: 'Don\'t let go', hint: 'Red floats up as high as the bubbles go. What if they came from somewhere else all of a sudden?', size: [19, 14, 30], build(b) {
+	{ name: 'Don\'t let go', swap: true, hint: 'Red floats up as high as the bubbles go. What if they came from somewhere else all of a sudden?', size: [19, 14, 30], build(b) {
 		b.fill(9, 1, 1, 9, 12, 28, GLASS).fill(9, 1, 2, 9, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]);
 		b.fill(12, 0, 3, 17, 0, 8, WHITE).fill(12, 8, 0, 17, 11, 0, WHITE).fill(10, 0, 10, 17, 0, 19, WATER).fill(10, 1, 20, 17, 7, 28, DARK).button(10, 8, 22, 'purple');
 		b.fill(1, 1, 18, 8, 12, 18, DARK).fill(3, 1, 18, 5, 3, 18, AIR).gate(3, 1, 18, 5, 3, 18, 'purple', 2);
@@ -511,7 +513,7 @@ const COOP = [
 		b.start(3, 1, 2, FWD).start(11, 1, 2, FWD).exit(3, 1, 25, 0).exit(11, 1, 25, 1);
 		b.star(1, 1, 1).star(3, 4, 12).star(13, 1, 24);
 	} },
-	{ name: 'Fall heavy, fly light', hint: 'Light things fly far, but they fall slowly. So when should that button be down, and when not?', size: [14, 14, 36], build(b) {
+	{ name: 'Fall heavy, fly light', swap: true, hint: 'Light things fly far, but they fall slowly. So when should that button be down, and when not?', size: [14, 14, 36], build(b) {
 		b.fill(10, 1, 1, 12, 3, 2, DARK).fill(7, 1, 1, 9, 6, 2, DARK).fill(4, 1, 1, 6, 9, 2, DARK).fill(1, 8, 0, 3, 11, 0, WHITE).fill(4, 0, 3, 6, 0, 6, WHITE).fill(1, 0, 7, 12, 0, 22, WATER).button(11, 1, 5, 'moon');
 		b.fill(7, 1, 27, 12, 5, 27, DARK).fill(7, 1, 28, 12, 4, 28, WHITE); // its light side looks the other way
 		b.start(8, 1, 4, FWD).start(2, 1, 4, FWD).exit(4, 1, 32, 0).exit(9, 1, 32, 1);
@@ -538,7 +540,7 @@ const COOP = [
 		b.button(11, 1, 13, 'green', 5).button(7, 1, 18, 'purple', 8).mouse(16, 1, 5, 90).start(5, 1, 4, FWD).start(14, 1, 3, FWD).exit(2, 1, 23, 0).exit(16, 1, 23, 1);
 		b.star(1, 1, 1).star(19, 1, 1).star(19, 1, 25);
 	} },
-	{ name: 'Message in a bubble', hint: 'Blue has the bubbles, Red has the mouse, and the hole is over there. Mind which way it is looking, and take the bubbles away when it has landed.', size: [25, 9, 30], build(b) {
+	{ name: 'Message in a bubble', swap: true, hint: 'Blue has the bubbles, Red has the mouse, and the hole is over there. Mind which way it is looking, and take the bubbles away when it has landed.', size: [25, 9, 30], build(b) {
 		b.fill(9, 1, 1, 9, 7, 28, GLASS).fill(9, 1, 2, 9, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]).fill(10, 1, 0, 17, 4, 0, WHITE).fill(10, 0, 9, 23, 0, 18, WATER);
 		b.fill(10, 1, 20, 23, 7, 20, GLASS).fill(13, 1, 20, 13, 1, 20, HOLE).button(13, 1, 24, 'green', 7).mouse(12, 1, 5, 270);
 		b.fill(20, 1, 1, 20, 7, 8, DARK).fill(20, 1, 3, 20, 3, 5, AIR).gate(20, 1, 3, 20, 3, 5, 'green', 0).fill(20, 1, 9, 23, 7, 9, DARK).fill(1, 1, 14, 8, 7, 14, DARK).fill(3, 1, 14, 5, 3, 14, AIR).gate(3, 1, 14, 5, 3, 14, 'green', 2);
@@ -581,6 +583,9 @@ const COOP = [
 		b.star(8, 1, 1).star(1, 1, 34).star(12, 4, 51);
 	} },
 ];
+
+// swap: the two robots trade places, words included, so that each of them is about as often the one who waits
+for (const r of COOP) if (r.swap) { const build = r.build; r.hint = r.hint.replace(/Red|Blue/g, q => q === 'Red' ? 'Blue' : 'Red'); r.build = b => { build(b); b.room.starts.reverse(); for (const e of b.room.exits) if (e.who != null) e.who = 1 - e.who; }; }
 
 const api = { SOLO, COOP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ROOMS = api;

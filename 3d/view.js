@@ -256,31 +256,12 @@ window.View = function (canvas) {
 	const twin = q => { const c = q.clone(); c.matrixAutoUpdate = false; c.visible = false; return c; };
 
 	function wires(S) { // a dashed line along the floors and walls from each button and target to the gates it works
-		const face = (c, n) => c.join() + '|' + n.join(), hard = c => S.hard(S.cell(...c)), out = [];
-		const from = [...S.buttons.map(q => { const c = [Math.floor(q.p[0]), q.p[1] - 1, Math.floor(q.p[2])]; return { c, n: [0, 1, 0], ch: q.ch }; }), ...S.receivers.map(q => ({ c: q.cell, n: q.n, ch: q.ch }))];
-		const ends = [...S.gates]; if (S.bomb) { const c = S.bomb.box.home.map(Math.floor); ends.push({ ch: [S.bomb.by], a: c, b: c.map(v => v + 1), exact: true }); } // and to a bomb that they start
-		for (const s of from) for (const g of ends.filter(g => g.ch.includes(s.ch))) {
-			const lo = g.a.map(Math.floor), hi = g.b.map(v => Math.ceil(v) - 1), near = c => c.every((v, i) => v >= lo[i] - (g.exact || i === g.axis ? 0 : 1) && v <= hi[i] + (g.exact || i === g.axis ? 0 : 1));
-			const seen = new Map([[face(s.c, s.n), { c: s.c, n: s.n, d: 0, from: null }]]), open = [seen.get(face(s.c, s.n))]; let end = null;
-			while (open.length) {
-				open.sort((a, b) => a.d - b.d); const f = open.shift(); if (f.gone) continue; f.gone = true;
-				const air = V.add(f.c, f.n); if (near(air)) { end = f; break; }
-				for (const t of DIRS) {
-					if (V.dot(t, f.n)) continue;
-					const a = V.add(air, t), b = V.add(f.c, t); let c, n;
-					if (hard(a)) { c = a; n = V.mul(t, -1); } else if (hard(b)) { c = b; n = f.n; } else { c = f.c; n = t; }
-					const type = S.cell(...c); if (type === GLASS || type === MIRROR || c.some((v, i) => v < 0 || v >= [S.W, S.H, S.D][i])) continue;
-					const d = f.d + 1 + (type === WHITE ? 2 : 0) + (f.t && V.dot(f.t, t) < .5 ? .3 : 0) + (S.cell(...V.add(c, n)) === WATER ? 6 : 0), k = face(c, n), old = seen.get(k);
-					if (old && old.d <= d) continue; const q = { c, n, d, from: f, t }; seen.set(k, q); open.push(q);
-				}
-			}
-			if (!end) continue;
-			const path = []; for (let f = end; f; f = f.from) path.unshift(f);
+		const out = []; for (const { s, path } of PB.wires(S)) { if (!path) continue;
 			const pos = [], uv = [], w = .07, rib = (a, b, n) => { const s = V.mul(V.norm(V.cross(V.sub(b, a), n)), w), q = [V.sub(a, s), V.add(a, s), V.add(b, s), V.sub(b, s)].map(p => V.add(p, V.mul(n, .012))); for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(0, 0); } };
 			for (let i = 0; i + 1 < path.length; i++) {
 				const a = path[i], b = path[i + 1], ca = V.add(V.add(a.c, [.5, .5, .5]), V.mul(a.n, .5)), cb = V.add(V.add(b.c, [.5, .5, .5]), V.mul(b.n, .5)), m = V.add(ca, V.mul(b.t, .5));
 				const dash = (p, q, n) => { for (const [u0, u1] of [[.08, .42], [.58, .92]]) rib(V.add(p, V.mul(V.sub(q, p), u0)), V.add(p, V.mul(V.sub(q, p), u1)), n); };
-				if (i || S.receivers.every(r => r.cell !== s.c)) dash(ca, m, a.n); dash(m, cb, b.n);
+				if (i || !s.light) dash(ca, m, a.n); dash(m, cb, b.n);
 			}
 			if (!pos.length) continue;
 			const mat = basic({ color: '#7d88a3', side: T.DoubleSide }), me = new T.Mesh(geo(pos, uv), mat); out.push({ me, mat, ch: s.ch });

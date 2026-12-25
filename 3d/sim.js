@@ -644,6 +644,32 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	return S;
 }
 
-const api = { Sim, builder, blank, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, SPEED, AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, HOLE, MOUSE, FLOAT, WIDE, LANE, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
+/* ---------- the dashed lines ---------- */
+// The shortest way along floors and walls from each button and target to every gate it works. It may pass under or over a glass wall, but goes round when it can.
+function wires(S) {
+	const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], face = (c, n) => c.join() + '|' + n.join(), hard = c => S.cell(...c) !== GLASS && S.hard(S.cell(...c)), out = [];
+	const from = [...S.buttons.map(q => ({ c: [Math.floor(q.p[0]), q.p[1] - 1, Math.floor(q.p[2])], n: [0, 1, 0], ch: q.ch })), ...S.receivers.map(q => ({ c: q.cell, n: q.n, ch: q.ch, light: true }))];
+	const ends = [...S.gates]; if (S.bomb) { const c = S.bomb.box.home.map(Math.floor); ends.push({ ch: [S.bomb.by], a: c, b: c.map(v => v + 1), exact: true }); } // and to a bomb that they start
+	for (const s of from) for (const g of ends.filter(g => g.ch.includes(s.ch))) {
+		const lo = g.a.map(Math.floor), hi = g.b.map(v => Math.ceil(v) - 1), near = c => c.every((v, i) => v >= lo[i] - (g.exact || i === g.axis ? 0 : 1) && v <= hi[i] + (g.exact || i === g.axis ? 0 : 1));
+		const seen = new Map([[face(s.c, s.n), { c: s.c, n: s.n, d: 0, from: null }]]), open = [seen.get(face(s.c, s.n))]; let end = null;
+		while (open.length) {
+			open.sort((a, b) => a.d - b.d); const f = open.shift(); if (f.gone) continue; f.gone = true;
+			const air = add(f.c, f.n); if (near(air)) { end = f; break; }
+			for (const t of DIRS) {
+				if (dot(t, f.n)) continue;
+				const a = add(air, t), b = add(f.c, t); let c, n;
+				if (hard(a)) { c = a; n = mul(t, -1); } else if (hard(b)) { c = b; n = f.n; } else { c = f.c; n = t; }
+				const type = S.cell(...c), over = S.cell(...add(c, n)); if (type === GLASS || type === MIRROR || c.some((v, i) => v < 0 || v >= [S.W, S.H, S.D][i])) continue;
+				const d = f.d + 1 + (type === WHITE ? 2 : 0) + (f.t && dot(f.t, t) < .5 ? .3 : 0) + (over === WATER ? 6 : over === GLASS ? 40 : 0), k = face(c, n), old = seen.get(k);
+				if (old && old.d <= d) continue; const q = { c, n, d, from: f, t }; seen.set(k, q); open.push(q);
+			}
+		}
+		const path = []; for (let f = end; f; f = f.from) path.unshift(f); out.push({ s, g, path: end && path });
+	}
+	return out;
+}
+
+const api = { Sim, builder, blank, wires, MATE, PW, PH, EYE, BODY, LOW, BOX, RUN, JUMP, GRAV, SPEED, AIR, WHITE, DARK, GLASS, WATER, LAMP, MIRROR, HOLE, MOUSE, FLOAT, WIDE, LANE, v: { add, sub, mul, dot, cross, len, norm, clamp, qmul, qinv, qrot, qlook, qaxis, qbasis } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PB = api;
 })(typeof window !== 'undefined' ? window : globalThis);
