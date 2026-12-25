@@ -5,13 +5,13 @@ const { sub, len, dot, norm, qlook } = PB.v, DT = 1 / 120;
 let bad = 0;
 const check = (name, ok, more) => { if (!ok) bad++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (more ? '   ' + more : '')); };
 
-function game(def, n, expert, [near, wait] = [1.7, 7]) { // near: how close the bear may come before a robot runs, and wait: how far from its place it leads the bear off
+function game(def, n, expert, [near, wait] = [1.7, 7]) { // near: how close the Sweeper may come before a robot runs, and wait: how far from its place it leads the Sweeper off
 	const S = PB.Sim(def, n, expert), G = { S, P: S.players, dodges: 0 }, busy = new Set();
-	G.run = (s, each) => { for (let i = 0; i < s / DT; i++) { if (S.caught) throw 'stopped: caught by the bear ' + S.bear.p.map(v => v.toFixed(1)) + ' after ' + S.time.toFixed(0) + ' s, ' + G.dodges + ' dodges'; if (S.bear) for (const p of S.players) if (!busy.has(p) && p.ground && len(sub(p.p, S.bear.p)) < near) dodge(p); if (each && each() === true) return true; S.step(DT); } return false; };
-	// The bear is close: run off to the far end, wait for it to come along, run round it or jump over it, and carry on where you were.
+	G.run = (s, each) => { for (let i = 0; i < s / DT; i++) { if (S.caught) throw 'stopped: caught by the Sweeper ' + S.sweeper.p.map(v => v.toFixed(1)) + ' after ' + S.time.toFixed(0) + ' s, ' + G.dodges + ' dodges'; if (S.sweeper) for (const p of S.players) if (!busy.has(p) && p.ground && len(sub(p.p, S.sweeper.p)) < near) dodge(p); if (each && each() === true) return true; S.step(DT); } return false; };
+	// The Sweeper is close: run off to the far end, wait for it to come along, run round it or jump over it, and carry on where you were.
 	function dodge(p) {
 		busy.add(p); G.dodges++; const post = p.p.slice(), was = { yaw: p.yaw, pitch: p.pitch, in: S.players.map(q => [q.in.mx, q.in.mz, q.in.crouch]) }; for (const q of S.players) q.in.mx = q.in.mz = 0; p.in.crouch = false;
-		const B = S.bear, cellOf = q => [Math.floor(q.p[0]), Math.round(q.p[1] - q.h[1]), Math.floor(q.p[2])], ok = (x, y, z) => !S.hard(S.cell(x, y, z)) && !S.hard(S.cell(x, y + 1, z)) && S.hard(S.cell(x, y - 1, z)) && !S.gates.some(g => g.open < .9 && [x, y, z].every((v, i) => g.a[i] < v + 1 && g.b[i] > v)) && !S.boxes.some(b => !b.held && Math.abs(b.p[0] - x - .5) < .9 && Math.abs(b.p[2] - z - .5) < .9 && Math.abs(b.p[1] - y - .5) < 1) && !S.R.pads.some(q => Math.hypot(q.p[0] - x - .5, q.p[2] - z - .5) < 1.5 && Math.abs(q.p[1] - y) < 1) && !Object.values(S.portals).some(q => q && Math.hypot(q.c[0] - x - .5, q.c[2] - z - .5) < 1.3 && Math.abs(q.c[1] - y) < 1.6);
+		const B = S.sweeper, cellOf = q => [Math.floor(q.p[0]), Math.round(q.p[1] - q.h[1]), Math.floor(q.p[2])], ok = (x, y, z) => !S.hard(S.cell(x, y, z)) && !S.hard(S.cell(x, y + 1, z)) && S.hard(S.cell(x, y - 1, z)) && !S.gates.some(g => g.open < .9 && [x, y, z].every((v, i) => g.a[i] < v + 1 && g.b[i] > v)) && !S.boxes.some(b => !b.held && Math.abs(b.p[0] - x - .5) < .9 && Math.abs(b.p[2] - z - .5) < .9 && Math.abs(b.p[1] - y - .5) < 1) && !S.R.pads.some(q => Math.hypot(q.p[0] - x - .5, q.p[2] - z - .5) < 1.5 && Math.abs(q.p[1] - y) < 1) && !Object.values(S.portals).some(q => q && Math.hypot(q.c[0] - x - .5, q.c[2] - z - .5) < 1.3 && Math.abs(q.c[1] - y) < 1.6);
 		const ways = (a, gap) => { const from = new Map([[a.join(), null]]), todo = [a]; for (const c of todo) for (const [i, k] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = [c[0] + i, c[1], c[2] + k]; if (from.has(q.join()) || !ok(...q) || Math.hypot(q[0] + .5 - B.p[0], q[2] + .5 - B.p[2]) < gap) continue; from.set(q.join(), c); todo.push(q); } return { from, todo }; };
 		const go = (w, c) => { const way = []; for (let q = c; q; q = w.from.get(q.join())) way.unshift(q); for (const q of way.slice(1)) G.run(1.5, () => { const d = sub(B.p, p.p); if (p.ground && Math.hypot(d[0], d[2]) < 1.25 && dot(d, p.v) > 0) p.in.jump = true; return G.push(p, q[0] + .5, q[2] + .5) < .3; }); G.stop(p); };
 		for (let i = 0; i < 4 && len(sub(post, B.p)) < wait - 2; i++) { const w = ways(cellOf(p), 1.2), far = w.todo.slice().sort((a, b) => len(sub(b, B.p)) - len(sub(a, B.p)))[0]; go(w, far); G.run(12, () => len(sub(p.p, B.p)) < 1.6 || len(sub(post, B.p)) > wait); }
@@ -366,36 +366,46 @@ for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def,
 	const W = game(COOP[20], 2), x = W.S.boxes[0]; W.run(.2); x.p = [8.5, 4.4, 12.5]; x.v = [0, 0, 0]; W.walk(W.P[0], 7, 12.5); W.run(.3); W.face(W.P[0], x.p); W.P[0].in.jump = true; W.run(.3); check('2 Players 21: a bomb that lands in the window can be taken out with a jump', W.grab(W.P[0], x), 'bomb at ' + x.p.map(v => v.toFixed(1)));
 }
 
-/* ---------- the bear ---------- */
+/* ---------- the Sweeper ---------- */
 for (const [list, n, mode] of [[SOLO, 1, '1 Player '], [COOP, 2, '2 Players ']]) {
 	const slow = [], stuck = [];
 	list.forEach((def, i) => {
 		let S = PB.Sim(def, n, true), t = 0; while (!S.caught && t < 60) { S.step(1 / 60); t += 1 / 60; } if (!S.caught || t < 6) slow.push(i + 1 + ' (' + t.toFixed(0) + ' s)'); // long enough to get going, but it does come
-		// robots that wander, jump and shoot about for a while: the bear never ends up inside a wall
+		// robots that wander, jump and shoot about for a while: the Sweeper never ends up inside a wall
 		S = PB.Sim(def, n, true); let r = 7 + i; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
-		for (let k = 0; k < 60 * 20 && !S.caught; k++) { for (const p of S.players) { if (k % 30 === 0) { p.in.mx = rnd() * 2 - 1; p.in.mz = rnd() * 2 - 1; p.yaw = rnd() * 7; p.pitch = rnd() * 2 - 1; } if (rnd() < .02) p.in.jump = true; if (rnd() < .03) p.in[rnd() < .5 ? 'one' : 'two'] = true; } S.step(1 / 60); if (S.hard(S.cell(...S.bear.p.map(Math.floor)))) { stuck.push(i + 1 + ' at ' + S.bear.p.map(v => v.toFixed(2)) + ' ' + JSON.stringify(S.bear.path)); break; } }
+		for (let k = 0; k < 60 * 20 && !S.caught; k++) { for (const p of S.players) { if (k % 30 === 0) { p.in.mx = rnd() * 2 - 1; p.in.mz = rnd() * 2 - 1; p.yaw = rnd() * 7; p.pitch = rnd() * 2 - 1; } if (rnd() < .02) p.in.jump = true; if (rnd() < .03) p.in[rnd() < .5 ? 'one' : 'two'] = true; } S.step(1 / 60); if (S.hard(S.cell(...S.sweeper.p.map(Math.floor)))) { stuck.push(i + 1 + ' at ' + S.sweeper.p.map(v => v.toFixed(2)) + ' ' + JSON.stringify(S.sweeper.path)); break; } }
 	});
-	check(mode + 'rooms: the bear reaches a robot that stands still, everywhere', !slow.length, slow.join(', ')); check(mode + 'rooms: the bear stays out of the walls', !stuck.length, stuck.join(', '));
+	check(mode + 'rooms: the Sweeper reaches a robot that stands still, everywhere', !slow.length, slow.join(', ')); check(mode + 'rooms: the Sweeper stays out of the walls', !stuck.length, stuck.join(', '));
 }
 {
-	const S = PB.Sim(SOLO[0], 1, true); while (!S.caught) S.step(1 / 60); const at = S.time; for (let i = 0; i < 60; i++) S.step(1 / 60); check('being caught stops the room', S.time === at && !S.winT); S.setExpert(false); check('no bear without expert mode', !S.bear && !PB.Sim(SOLO[0], 1).bear);
+	const S = PB.Sim(SOLO[0], 1, true); while (!S.caught) S.step(1 / 60); const at = S.time; for (let i = 0; i < 60; i++) S.step(1 / 60); check('being caught stops the room', S.time === at && !S.winT); S.setExpert(false); check('no Sweeper without expert mode', !S.sweeper && !PB.Sim(SOLO[0], 1).sweeper);
+}
+{ // it sweeps up the portals it goes through or rolls over, and leaves the rest
+	const way = [], T = PB.Sim(SOLO[0], 1, true); while (!T.caught) { T.step(DT); const b = T.sweeper; if (b.wake <= 0 && b.climb < .05 && Math.abs((b.p[1] - .34) % 1) < .01) way.push(b.p.slice()); } // where it goes on a floor when nobody moves
+	const far = way[0], from = k => way.find(q => len(sub(q, far)) > k).map((v, i) => i === 1 ? v - .34 : v), on = from(1.6), by = way.find(q => len(sub(q, way[way.length - 1])) < 1.5).map((v, i) => i === 1 ? v - .34 : v);
+	const lab = (s, at, ...doors) => { const S = PB.Sim(SOLO[0], 1, true), b = S.sweeper, seen = []; b.p = at.slice(); b.wake = 0; for (const [k, c] of doors) S.portals[k] = { k, c, n: [0, 1, 0], up: [0, 0, 1], r: [1, 0, 0], age: 1 }; return { S, seen, go() { for (let t = 0; t < s && !S.caught; t += DT) { S.step(DT); for (const e of S.events) if (e.t === 'sweep') seen.push(e.k); S.events.length = 0; } return seen.sort().join(); } }; };
+	const A = lab(3, far, ['b', on]); check('the Sweeper sweeps up a portal it rolls over', A.go() === 'b' && !A.S.portals.b, A.seen + ' ' + A.S.sweeper.p + ' portal ' + on);
+	const B = lab(6, far, ['b', on], ['r', by]); check('the Sweeper takes a pair of portals and sweeps up both', B.go() === 'b,r' && B.S.time < T.time - 3 - 1.5, B.seen + ' ' + B.S.sweeper.p + ' ' + B.S.time + ' ' + T.time);
+	const D = lab(4, far, ['b', on], ['r', [far[0], far[1] + 2.5, far[2]]]); D.S.portals.r.n = [0, -1, 0]; const past = D.go(); check('the Sweeper sweeps up a working portal when it rolls off it', past === 'b' && !!D.S.portals.r, past + ' ' + D.S.sweeper.p);
+	const C = lab(1.5, far, ['b', by]); check('the Sweeper leaves a portal it has not reached', C.go() === '' && !!C.S.portals.b);
+	const E = lab(2, [on[0], far[1], on[2]], ['b', on]); E.S.sweeper.wake = 3; check('the Sweeper sweeps up nothing while it is asleep', E.go() === '', E.seen);
 }
 
-// Expert mode can be won too: the same plays with the bear awake, by robots that lead it off when it gets close.
-// [how close it may come, how far they lead it off, how long they wait first]. Two rooms have their own play: a robot leads the bear into a corner, jumps over it and has a while to itself.
-const CARE = { '2 Players 7': [1.5, 4, 10], '2 Players 9': [1.5, 4, 0], '2 Players 15': [1.5, 4, 0], '1 Player 19': [1.5, 4, 28], '2 Players 19': [1.5, 4, 5], '2 Players 20': [1.5, 4, 0], '2 Players 21': [1.5, 6, 0], '1 Player 21': [1.3, 4, 12], '1 Player 24': [1.3, 4, 5], '1 Player 28': [1.3, 4, 5], '1 Player 30': [1.3, 4, 5], '1 Player 31': [1.3, 4, 5], '1 Player 36': [2, 4, 12], '1 Player 40': [1.3, 4, 5] };
+// Expert mode can be won too: the same plays with the Sweeper awake, by robots that lead it off when it gets close.
+// [how close it may come, how far they lead it off, how long they wait first]. Two rooms have their own play: a robot leads the Sweeper into a corner, jumps over it and has a while to itself.
+const CARE = { '2 Players 7': [1.5, 4, 10], '2 Players 9': [1.5, 4, 0], '2 Players 15': [1.5, 4, 0], '1 Player 19': [1.5, 4, 28], '2 Players 19': [1.5, 4, 5], '2 Players 20': [1.3, 4, 8], '2 Players 21': [1.5, 6, 0], '1 Player 21': [1.3, 4, 12], '1 Player 24': [1.6, 6, 30], '2 Players 8': [1.3, 4, 12], '1 Player 28': [1.3, 4, 5], '1 Player 30': [1.3, 4, 5], '1 Player 31': [1.3, 4, 5], '1 Player 36': [2, 4, 12], '1 Player 40': [1.3, 4, 5] };
 const LED = {};
-LED['1 Player 20'] = tryIt((G, p, S) => { const close = d => G.until(() => len(sub(p.p, S.bear.p)) < d, 30);
+LED['1 Player 20'] = tryIt((G, p, S) => { const close = d => G.until(() => len(sub(p.p, S.sweeper.p)) < d, 30);
 	need(G.shoot(p, 0, [12.5, 2, 1]), 'near wall'); G.walk(p, 16.8, 1.6); close(1.7); G.walk(p, 13.7, 1.7, 3, true); G.until(() => p.ground, 1); need(G.grab(p, S.boxes[0]), 'lift'); G.walk(p, 9, 7.4); G.face(p, [3, 1.8, 7.8]); G.run(.3); G.walk(p, 3.5, 7.8); G.face(p, [3.5, 1.6, 4]); G.run(.4); G.walk(p, 3.5, 4.2); G.face(p, [3.5, 1.4, 2.5]); G.run(.4); G.put(p); G.run(.3); need(S.on.green, 'on the button');
 	G.walk(p, 2, 8.4); close(2.2); G.walk(p, 4, 9.4, 1); G.walk(p, 7, 8.6, 1.5, true); G.walk(p, 14.5, 8.6); G.walk(p, 14.5, 13); need(p.p[2] > 12, 'in'); need(G.shoot(p, 1, [4, 2, 12]) || (G.walk(p, 12, 14.5), G.shoot(p, 1, [4, 2, 12])), 'inside wall'); G.walk(p, 16.5, 18.8); close(2.4);
 	G.walk(p, 13, 19.2, 1.2, true); G.walk(p, 4, 14); need(G.enter(p, 'r'), 'back out'); G.walk(p, 8, 8.2); G.walk(p, 3.5, 7.5); G.walk(p, 3.5, 4.4); need(G.grab(p, S.boxes[0]), 'take it back'); G.walk(p, 3.5, 8.2); G.face(p, [9, 1.8, 8.2]); G.run(.3); G.walk(p, 9, 8.2); G.walk(p, 12.5, 2.8); G.face(p, [12.5, 2.4, 1]); G.run(.4); need(G.enter(p, 'b'), 'in with it');
 	G.walk(p, 5.5, 14.2); G.face(p, [5.5, 1.4, 15.5]); G.run(.5); G.put(p); G.run(.4); need(!S.on.orange, 'in the light ' + S.boxes[0].p); G.walk(p, 3.5, 14.2); G.until(() => { if (p.ground && Math.abs(p.p[2] - 14.6) < .2) p.in.jump = true; return G.push(p, 3.5, 18) < .2; }, 4); G.walk(p, 3.5, 22.5); });
 LED['2 Players 13'] = tryIt((G, a, b, S) => {
-	G.walk(a, 3.5, 7.6); G.walk(b, 12.4, 3.5); G.until(() => len(sub(b.p, S.bear.p)) < 1.5, 25); G.walk(b, 8.4, 5, 3, true); G.walk(b, 6.5, 6.2); /* right over the bear */ G.walk(b, 6.5, 7.5); b.in.crouch = true; G.run(.35);
+	G.walk(a, 3.5, 7.6); G.walk(b, 12.4, 3.5); G.until(() => len(sub(b.p, S.sweeper.p)) < 1.5, 25); G.walk(b, 8.4, 5, 3, true); G.walk(b, 6.5, 6.2); /* right over the Sweeper */ G.walk(b, 6.5, 7.5); b.in.crouch = true; G.run(.35);
 	need(G.bank(a, 0, [8, 3.5, 3], [2, 12]), 'over Red'); need(G.shoot(a, 1, [4, 2, 4]), 'own wall'); need(G.enter(a, 'b2'), 'a out'); b.in.crouch = false; G.walk(a, 8, 4.4); G.walk(b, 6.5, 5.6, 1); G.run(4, () => { const u = G.push(a, 11.5, 4), w = G.push(b, 11.5, 6); return u + w < .3; }); });
 for (const [m, list] of [SOLO, COOP].entries()) {
 	const lost = []; list.forEach((def, i) => { const room = (m ? '2 Players ' : '1 Player ') + (i + 1), own = LED[room], [near, wait, first] = CARE[room] || [2, 8, 0], G = game(def, m + 1, true, own ? [0, 0] : [near, wait]); let why = ''; try { G.run(.3 + first); why = (own || plays[m][i])(G, ...G.P, G.S) || ''; if (!G.S.caught) G.run(.2); } catch (e) { why = e.stack || e; } if (!G.S.winT) lost.push(i + 1 + ' (' + why + ')'); });
-	check((m ? '2 Players' : '1 Player') + ' rooms: every one can be finished with the bear about', !lost.length, lost.join(', '));
+	check((m ? '2 Players' : '1 Player') + ' rooms: every one can be finished with the Sweeper about', !lost.length, lost.join(', '));
 }
 
 console.log(bad ? bad + ' failed' : 'all good');

@@ -24,6 +24,10 @@ function boom(vol, dur, wait) { // a long rumble that gets lower, with a thump u
 	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + (wait || 0), n = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
 	n.buffer = noise(dur); f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(70, t + dur); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(a); a.connect(ac.destination); n.start(t); beep(120, 28, dur * .7, 'sine', vol * .9, wait);
 }
+function suck(f0, f1, dur, vol) { // air rushing into a hose: the hiss climbs as it goes in
+	if (!ac || ac.state !== 'running') return; const t = ac.currentTime, n = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
+	n.buffer = noise(dur); f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); a.gain.setValueAtTime(.001, t); a.gain.exponentialRampToValueAtTime(vol, t + dur * .7); a.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(a); a.connect(ac.destination); n.start(t);
+}
 function boing(wait, vol) { // a spring let go: the note wobbles, and the wobble slows down
 	if (!ac || ac.state !== 'running') return; const t = ac.currentTime + wait, o = ac.createOscillator(), w = ac.createOscillator(), k = ac.createGain(), a = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(330, t + .6); w.frequency.setValueAtTime(26, t); w.frequency.exponentialRampToValueAtTime(9, t + .6);
 	k.gain.setValueAtTime(130, t); k.gain.exponentialRampToValueAtTime(6, t + .6); w.connect(k); k.connect(o.frequency); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.001, t + .65); o.connect(a); a.connect(ac.destination); for (const q of [o, w]) { q.start(t); q.stop(t + .7); }
@@ -55,9 +59,10 @@ function play(e) {
 	if (t === 'spot') { beep(520, 1040, .1, 'square', .06); beep(1040, 1560, .16, 'square', .05, .1); } if (t === 'stare') beep(2400, 200, .22, 'sawtooth', .1); if (t === 'dazzle') { beep(900, 300, .3, 'triangle', .09); beep(1200, 500, .3, 'sine', .06, .05); }
 	if (t === 'bonk') { beep(210, 130, .18, 'triangle', .2); beep(840, 560, .5, 'sine', .08, .05); beep(620, 90, .5, 'sawtooth', .05, .2); }
 	if (t === 'whole') { for (let i = 0; i < 6; i++) beep(240 + i * 70, 200 + i * 70, .035, 'square', .05, i * .055); beep(880, 880, .22, 'triangle', .1, .36); }
-	if (t === 'paw') beep(95, 55, .09, 'sine', .22 * e.near);
-	if (t === 'growl') { beep(110, 70, .45, 'sawtooth', .07); beep(140, 85, .4, 'triangle', .1, .05); }
-	if (t === 'caught') { beep(160, 60, .6, 'sawtooth', .13); [392, 330, 262].forEach((f, i) => beep(f, f * .97, .2, 'triangle', .12, .25 + i * .16)); }
+	if (t === 'roll') { beep(118, 104, .2, 'sawtooth', .035 * e.near); beep(236, 200, .16, 'triangle', .07 * e.near); }
+	if (t === 'rev') { suck(300, 1500, .8, .12); beep(60, 210, .8, 'sawtooth', .06); beep(880, 880, .08, 'square', .04, .75); }
+	if (t === 'sweep') { suck(500, 3200, .32, .2); beep(300, 1300, .24, 'sine', .1, .05); beep(180, 90, .1, 'triangle', .16, .3); }
+	if (t === 'caught') { suck(400, 2600, .55, .24); beep(90, 260, .5, 'sawtooth', .08); beep(170, 60, .16, 'triangle', .24, .5); [392, 330, 262].forEach((f, i) => beep(f, f * .97, .2, 'triangle', .12, .6 + i * .16)); }
 	if (t === 'fuse') { boom(.05, .9); [392, 523].forEach((f, i) => beep(f, f, .14, 'square', .06, i * .15)); }
 	if (t === 'tick') { const near = e.left <= 10; beep(near ? 980 : 1500, near ? 980 : 1300, near ? .09 : .025, near ? 'square' : 'triangle', near ? .07 : .045); if (e.left <= 5) beep(980, 980, .09, 'square', .07, .5); }
 	if (t === 'boom') boom(.32, 2.4); if (t === 'blast') boom(.13, .9); // the loudest sounds in the game, but not by so much that a TV makes people jump

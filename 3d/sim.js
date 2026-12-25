@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5, MIRROR = 6, HOLE = 7; // WHITE takes portals; light and shots go through GLASS. HOLE is a wall with a little arch that only the mouse fits through
-const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60, SPEED = 1.4; // SPEED is the bear's: a quarter of a robot's
+const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60, SPEED = 1.4; // SPEED is the Sweeper's: a quarter of a robot's
 const PW = .6, PH = 1; // half width and half height of a portal
 const BODY = [.35, .8, .35], LOW = [.35, .45, .35], EYE_LOW = .3, SLOW = .5; // standing, and crouching: just under a block tall, at half speed
 const BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
@@ -76,7 +76,7 @@ function builder(size, shell) {
 const MATE = { b: 'r', r: 'b', b1: 'b2', b2: 'b1', r1: 'r2', r2: 'r1' };
 const blank = () => ({ mx: 0, mz: 0, jump: false, one: false, two: false, grab: false, ping: false, crouch: false });
 
-function Sim(def, count, expert) { // expert: a little bear comes after the robots
+function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, comes after the robots
 	const b = builder(def.size, def.shell); def.build(b);
 	const R = b.room, { W, H, D, grid } = R;
 	for (let x = 2; x < W - 1; x += 4) for (let y = 3; y < H; y++) for (let z = 2; z < D - 1; z += 4) if (grid[x + W * (y + H * z)] === DARK && grid[x + W * (y - 1 + H * z)] === AIR && grid[x + W * (y - 2 + H * z)] === AIR && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, k]) => grid[x + i + W * (y + H * (z + k))] !== AIR)) grid[x + W * (y + H * z)] = LAMP; // ceiling lamps, but not over a doorway
@@ -368,7 +368,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	function drop(p, throwIt) {
 		const b = p.hold; if (!b) return;
 		p.hold = null; b.held = null; p.far = 0;
-		if (throwIt) { const d = qrot(S.eyeState(p).q, [0, 0, -1]); let v = add(mul(d, 11), mul(p.v, .5)); if (b.side) v = S.throughDir(S.portals[b.side], linked(b.side), v); b.v = v; ev('throw', { p: b.p, i: p.i }); }
+		if (throwIt) { const d = qrot(S.eyeState(p).q, [0, 0, -1]); let v = add(mul(d, 11), mul(p.v, .5)); if (b.side && linked(b.side)) v = S.throughDir(S.portals[b.side], linked(b.side), v); b.v = v; ev('throw', { p: b.p, i: p.i }); }
 		else { b.v = mul(b.v, .3); ev('drop', { p: b.p }); }
 	}
 	S.drop = drop;
@@ -542,9 +542,9 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		for (const w of S.watchers) { if (w.lit && !w.blind) ev('dazzle', { p: w.eye.slice() }); w.blind = w.lit; }
 	}
 
-	/* ---------- the bear ---------- */
-	// It walks, climbs any wall and swims, always slowly, and takes the portals when that is shorter. Only a shut gate stops it. It is too light for buttons and never blocks a beam.
-	const BEAR = [.3, .34, .3], NEXT = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]], num = (x, y, z) => x + W * (y + H * z), spot = i => [i % W, Math.floor(i / W) % H, Math.floor(i / W / H)];
+	/* ---------- the Sweeper ---------- */
+	// It rolls, climbs any wall and floats over water, always slowly, and takes the portals when that is shorter. Any pair it goes through is swept up, and so is a portal it rolls right over. Only a shut gate stops it. It is too light for buttons and never blocks a beam.
+	const SWEEPER = [.3, .34, .3], NEXT = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]], num = (x, y, z) => x + W * (y + H * z), spot = i => [i % W, Math.floor(i / W) % H, Math.floor(i / W / H)];
 	const roomFor = (x, y, z) => cell(x, y, z) === AIR && !S.gates.some(g => shut(g) && [x, y, z].every((v, i) => g.a[i] < v + .9 && g.b[i] > v + .1));
 	const floorAt = (x, y, z) => hard(cell(x, y - 1, z)) || cell(x, y - 1, z) === WATER, clings = (x, y, z) => NEXT.some((d, i) => i < 4 && hard(cell(x + d[0], y, z + d[2])));
 	const under = p => { const c = [Math.floor(p.p[0]), Math.floor(p.p[1] - p.h[1] + .1), Math.floor(p.p[2])]; while (c[1] > 1 && cell(...c) === AIR && !floorAt(...c)) c[1]--; return c; };
@@ -565,15 +565,15 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		return { cost, back };
 	}
 	S.setExpert = on => {
-		S.bear = null; if (!on) return; const beds = cost => { const l = []; for (let i = 0; i < cost.length; i++) { const c = spot(i); if (cost[i] < 1e8 && hard(cell(c[0], c[1] - 1, c[2])) && roomFor(c[0], c[1] + 1, c[2])) l.push(i); } return l; };
+		S.sweeper = null; if (!on) return; const beds = cost => { const l = []; for (let i = 0; i < cost.length; i++) { const c = spot(i); if (cost[i] < 1e8 && hard(cell(c[0], c[1] - 1, c[2])) && roomFor(c[0], c[1] + 1, c[2])) l.push(i); } return l; };
 		const [cost, floor] = S.players.map(p => { const { cost } = paths(under(p)); return [cost, beds(cost)]; }).sort((p, q) => q[1].length - p[1].length)[0]; let best = null, far = -1; // it starts asleep, with the robot that has more room, as far from both as it can walk
 		for (const i of floor) { const c = spot(i), d = Math.min(...S.players.map(p => len(sub(add(c, [.5, .5, .5]), p.p)))) * 3 + cost[i] / 2; if (d > far) { far = d; best = c; } }
-		S.bear = { p: add(best, [.5, BEAR[1], .5]), h: BEAR, yaw: 0, climb: 0, swim: 0, walk: 0, wake: 3, path: [], v: 0 };
+		S.sweeper = { p: add(best, [.5, SWEEPER[1], .5]), h: SWEEPER, yaw: 0, climb: 0, swim: 0, walk: 0, wake: 3, path: [], v: 0 };
 	};
-	const stand = c => add(c, [.5, cell(c[0], c[1] - 1, c[2]) === WATER ? BEAR[1] - .42 : BEAR[1], .5]);
-	function stepBear(dt) {
-		const b = S.bear; if (!whole().length) return; if (b.wake > 0) { b.wake -= dt; if (b.wake <= 0) ev('growl', { p: b.p }); return; }
-		let left = SPEED * dt; const here = [b.p[0], b.p[1] + .15, b.p[2]].map(Math.floor); // a swimming bear lies low, but it is still in the block above the water
+	const stand = c => add(c, [.5, cell(c[0], c[1] - 1, c[2]) === WATER ? SWEEPER[1] - .42 : SWEEPER[1], .5]);
+	function stepSweeper(dt) {
+		const b = S.sweeper; if (!whole().length) return; if (b.wake > 0) { b.wake -= dt; if (b.wake <= 0) ev('rev', { p: b.p }); return; }
+		let left = SPEED * dt; const here = [b.p[0], b.p[1] + .15, b.p[2]].map(Math.floor); // afloat it lies low, but it is still in the block above the water
 		if (!b.path.length) { // work out the way again at every step
 			const { cost, back } = paths(hard(cell(...here)) ? [here[0], here[1] + 1, here[2]] : here), goals = whole().map(under); let to = -1, best = 1e9;
 			for (const g of goals) { const i = num(...g); if (cost[i] < best) { best = cost[i]; to = i; } }
@@ -583,7 +583,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 			b.end = !way.length;
 		}
 		let to = b.path.length ? b.path[0].to : null; const k = b.path.length ? b.path[0].k : null;
-		if (k) { if (!linked(k)) { b.path = []; return; } const P = S.portals[k]; to = add(P.c, P.n[1] ? [0, .1, 0] : [0, BEAR[1] - PH, 0]); }
+		if (k) { if (!linked(k)) { b.path = []; return; } const P = S.portals[k]; to = add(P.c, P.n[1] ? [0, .1, 0] : [0, SWEEPER[1] - PH, 0]); }
 		if (!to) { const near = whole().sort((p, q) => len(sub(p.p, b.p)) - len(sub(q.p, b.p)))[0], d = sub(near.p, b.p); b.v = 0; b.yaw = Math.atan2(-d[0], -d[2]); if (Math.hypot(d[0], d[2]) < 1.5 && Math.abs(d[1]) < 1.2) { b.p = add(b.p, mul(norm([d[0], 0, d[2]]), Math.min(left, Math.hypot(d[0], d[2])))); b.walk += left; } return; }
 		let d = sub(to, b.p); if (!k && Math.hypot(d[0], d[2]) > .05 && Math.abs(d[1]) > .05) d = d[1] > 0 ? [0, d[1], 0] : [d[0], 0, d[2]]; // up first and then over, or out first and then down, never through a corner
 		const l = len(d), flat = Math.hypot(d[0], d[2]), falls = d[1] < -.1 && flat < .3 && !clings(...here); if (falls) left *= 4;
@@ -591,14 +591,22 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		let face = flat > .1 ? [d[0], d[2]] : null; if (up) { const w = NEXT.find((q, i) => i < 4 && hard(cell(here[0] + q[0], here[1], here[2] + q[2]))); if (w) face = [w[0], w[2]]; }
 		if (face) { let t = Math.atan2(-face[0], -face[1]) - b.yaw; t = Math.atan2(Math.sin(t), Math.cos(t)); b.yaw += t * Math.min(1, dt * 7); }
 		b.v = left / dt; b.walk += left; if (l > left) { b.p = add(b.p, mul(d, left / l)); return; }
-		b.p = to; b.path.shift(); if (k) { const B = linked(k); ev('pass', { a: k, b: MATE[k], speed: 2, p: B.c, from: S.portals[k].c, i: -1 }); b.p = stand(doorway(B)); if (!b.p.map(Math.floor).every((v, i) => v === doorway(B)[i])) b.p = add(doorway(B), [.5, BEAR[1], .5]); }
+		b.p = to; b.path.shift(); if (k) { const B = linked(k); ev('pass', { a: k, b: MATE[k], speed: 2, p: B.c, from: S.portals[k].c, i: -1 }); b.p = stand(doorway(B)); if (!b.p.map(Math.floor).every((v, i) => v === doorway(B)[i])) b.p = add(doorway(B), [.5, SWEEPER[1], .5]); sweepUp(k); sweepUp(MATE[k]); }
+	}
+	function sweepUp(k) { const P = S.portals[k]; if (!P) return; S.portals[k] = null; S.sweeper.path = []; ev('sweep', { k, p: P.c.slice(), n: P.n, i: S.players.findIndex(p => p.keys.includes(k)) }); }
+	function rollOver(b) { // its wheels are on a portal, on the floor or on the wall it climbs. One that leads somewhere is swept up as it rolls off, since it may be about to go through
+		const wall = b.climb > .5 ? [-Math.round(Math.sin(b.yaw)), 0, -Math.round(Math.cos(b.yaw))] : null;
+		for (const k in S.portals) {
+			const P = S.portals[k]; if (!P || P.n[1] < -.5) continue; const q = sub(b.p, P.c), t = dot(q, P.n), over = (P.n[1] ? !wall : !!wall && dot(wall, P.n) < -.5) && t > 0 && t < .7 && Math.abs(dot(q, P.r)) < PW && Math.abs(dot(q, P.up)) < PH;
+			if (over ? !linked(k) : b.over === P) sweepUp(k); else if (over) b.over = P;
+		}
 	}
 	const caughtBy = (b, p) => [0, 1, 2].every(i => Math.abs(b.p[i] - p.p[i]) < b.h[i] + p.h[i] - .04);
 
 	/* ---------- one tick ---------- */
 	const bodyIn = (b, a, c, pad) => [0, 1, 2].every(i => b.p[i] + b.h[i] > a[i] - pad && b.p[i] - b.h[i] < c[i] + pad);
 	S.step = dt => {
-		if (S.caught) return; // the bear got somebody: everything stops until the room starts over
+		if (S.caught) return; // the Sweeper got somebody: everything stops until the room starts over
 		if (S.blown) { stepBlast(dt); return; }
 		S.time += dt; const live = [...whole(), ...S.boxes.filter(b => b.pop <= 0)];
 		for (const k in S.portals) if (S.portals[k]) S.portals[k].age += dt;
@@ -621,7 +629,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 		}
 		for (const s of S.stars) if (!s.got) for (const p of whole()) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
 		for (const p of S.players) p.done = !p.out && R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
-		if (S.bear && !S.winT) { stepBear(dt); const p = whole().find(p => caughtBy(S.bear, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
+		if (S.sweeper && !S.winT) { stepSweeper(dt); if (S.sweeper.wake <= 0) rollOver(S.sweeper); const p = whole().find(p => caughtBy(S.sweeper, p)); if (p) { S.caught = p; ev('caught', { p: p.p.slice(), i: p.i }); return; } }
 		if (S.winT > 0) S.winT += dt; else if (S.players.every(p => p.done)) { S.winT = dt; ev('win', {}); } else if (S.bomb) stepBomb(dt);
 	};
 	streams(); light(); S.events.length = 0; for (const g of S.gates) { const on = g.ch.every(c => S.receivers.some(r => r.lit && r.ch === c)); g.want = on !== g.inv; g.open = g.want ? 1 : 0; } // gates that follow a light start the way it leaves them

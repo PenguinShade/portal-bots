@@ -107,7 +107,7 @@ Mark a room that explains something `teach: 'clock'` (or another key of `TEACH` 
 
 **Bombs** tick in rooms 19 and 20 for 1 Player and the last three for 2 Players. If the time runs out before everybody is home, a huge explosion ends the room and it starts over. What sets a bomb off depends on the room: it ticks from the start, or it starts when a button is pressed, when a light reaches its target, or when somebody first picks it up. The time left shows on the bomb and at the top of the screen, and turns red for the last 10 seconds. Pausing stops it. A bomb you can pick up works like a box: it holds down a button, stops a light and can be thrown. Dropping it is safe.
 
-**Expert mode** puts a little bear in every room, with 1 or 2 players. It sleeps for 3 seconds, then follows whoever it can reach, at a quarter of a robot's speed. It walks, climbs, swims and uses your portals, and only shut gates stop it. It doesn't press buttons or block light, and you can jump over it. If it gets anyone, the whole room starts over. When it's close and you aren't looking at it, its face shows near the middle of the screen, on the side it's coming from (below the middle means behind you). Turn it on with the button on the main menu (X on a controller, B on the keyboard), in Settings, or in the pause menu.
+**Expert mode** puts the Sweeper in every room, with 1 or 2 players. It's Tess's cleaning robot, and it thinks you're trash. It sleeps for 3 seconds, then follows whoever it can reach, at a quarter of a robot's speed. It rolls, climbs walls, floats over water and uses your portals, and only shut gates stop it. It sweeps up portals too: both of a pair when it goes through them, and any single one it rolls over. The screen says so when expert mode starts, and tells you when it has swept up yours. It doesn't press buttons or block light, and you can jump over it. If it gets anyone, the whole room starts over. When it's close and you aren't looking at it, its face shows near the middle of the screen, on the side it's coming from (below the middle means behind you). Turn it on with the button on the main menu (X on a controller, B on the keyboard), in Settings, or in the pause menu.
 
 **Tess** (Testing, Evaluation and Sarcasm System) is the robot who runs the tests. She talks while you play and teases you about what just happened: a missed shot, a swim, a bomb, a friend who got home first. Her words show at the bottom of the screen too, so the game works with the sound off. She never gives hints. Narrator in Settings or the pause menu turns her off.
 
@@ -117,7 +117,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 
 | File | What it holds |
 | --- | --- |
-| `3d/sim.js` | The rules: movement, portals, boxes, light, mirrors, bombs, the bear. No drawing, so the tests can run it |
+| `3d/sim.js` | The rules: movement, portals, boxes, light, mirrors, bombs, the Sweeper. No drawing, so the tests can run it |
 | `3d/rooms.js` | The rooms |
 | `3d/view.js` | The drawing |
 | `3d/touch.js` | The touch controls for phones and tablets |
@@ -131,7 +131,7 @@ The two halves of the mark in the middle of the screen light up when that portal
 
 ## Test
 
-`node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, with and without the bear, and checks that walking, jumping and portals alone can't skip the puzzles.
+`node test/play-rooms.js` plays each 2D room without a browser. `node test/play-rooms-3d.js` plays each 3D room, with and without the Sweeper, and checks that walking, jumping and portals alone can't skip the puzzles.
 
 `npm run test:gallery` (run `npm install` once first) opens the 3D game in a browser at Pixel and laptop sizes and works its menus, touch controls and split screen with touches, keys and pretend controllers. It saves screenshots in `gallery/`. The publish workflow runs all three, and a failure in either 3D test keeps the live game as it was.
 

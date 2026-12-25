@@ -210,20 +210,18 @@ window.View = function (canvas) {
 		for (let i = 0; i < 3; i++) { const q = o.p.slice(), d = o.v[i] * dt; q[i] += d + Math.sign(d) * o.r; if (!S.hard(S.cell(...q.map(Math.floor)))) { o.p[i] += d; continue; } if (i === 1 && d < 0) { o.v[0] *= .78; o.v[2] *= .78; o.s *= .72; } o.v[i] = Math.abs(o.v[i]) < .7 ? 0 : -o.v[i] * o.b; }
 		o.q = V.qmul(V.qaxis(...o.w, o.s * dt), o.q); o.g.position.set(...o.p); o.g.quaternion.set(...o.q); const k = Math.min(1, (7 - o.t) * 3); if (o.g.isMesh) { o.size = o.size || o.g.scale.clone(); o.g.scale.copy(o.size).multiplyScalar(k); } else o.g.scale.setScalar(k);
 	}
-	function bearModel() {
-		const g = new T.Group(), body = new T.Group(), head = new T.Group(), fur = flat('#a0683a'), dark = flat('#7a4a26'), snout = flat('#e8c49a');
-		body.add(mesh(ball, fur, 0, 0, .04, .25, .23, .33), mesh(ball, dark, 0, .08, .37, .07), head); head.position.set(0, .16, -.27); // the head turns on its own, so a bear that stands up still looks at you
-		const face = new T.Group(); face.position.set(0, -.16, .27); head.add(face); face.add(mesh(ball, fur, 0, .16, -.27, .215, .2, .2), mesh(ball, snout, 0, .1, -.44, .105, .085, .1), mesh(ball, mBlack, 0, .14, -.53, .038, .03, .03));
-		for (const s of [-1, 1]) face.add(mesh(ball, fur, s * .15, .34, -.24, .08, .08, .05), mesh(ball, snout, s * .15, .34, -.28, .045, .045, .03));
-		const eyes = new T.Group(); eyes.position.set(0, .2, 0); face.add(eyes); for (const s of [-1, 1]) eyes.add(mesh(ball, mWhite, s * .085, 0, -.445, .045, .05, .03), mesh(ball, mBlack, s * .08, 0, -.47, .025, .03, .02));
-		const legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => { const l = new T.Group(); l.position.set(x * .15, -.1, z * .19 + .02); l.add(mesh(cyl, dark, 0, -.1, 0, .072, .2, .072), mesh(ball, dark, 0, -.2, -.02, .085, .045, .1)); body.add(l); return l; });
-		g.add(body); return { g, body, legs, head, eyes };
+	function sweeperModel() { // Tess's cleaning robot: a round body, a clear dust tank that keeps the colour of the last portal it swept up, two brushes and one eye
+		const g = new T.Group(), body = new T.Group(), head = new T.Group(), shell = flat('#f1f3f5'), dark = flat('#343a40'), trim = flat('#f76707'), bristle = flat('#ffd43b'), eye = basic({ color: '#ff3b30' }), lamp = basic({ color: '#51cf66' }), dust = basic({ color: '#868e96', transparent: true, opacity: .8 });
+		body.add(mesh(cyl, dark, 0, -.27, 0, .27, .06, .27), mesh(cyl, shell, 0, -.15, 0, .31, .18, .31), mesh(cyl, trim, 0, -.17, 0, .322, .05, .322), mesh(cyl, shell, 0, -.05, .02, .25, .05, .25), mesh(ball, dust, 0, 0, .1, .17, .15, .15), mesh(cyl, dark, 0, .02, .1, .175, .025, .155), mesh(ball, lamp, 0, .15, .1, .028), head);
+		const roller = mesh(cyl, trim, 0, -.3, -.13, .045, .36, .045); roller.rotation.z = Math.PI / 2; body.add(roller); for (const s of [-1, 1]) { const w = mesh(cyl, dark, s * .27, -.24, .08, .1, .07, .1); w.rotation.z = Math.PI / 2; body.add(w); }
+		const brushes = [-1, 1].map(s => { const b = new T.Group(); b.position.set(s * .2, -.29, -.24); b.add(mesh(cyl, trim, 0, .02, 0, .045, .05, .045)); for (let i = 0; i < 5; i++) { const q = new T.Group(); q.rotation.y = i * Math.PI * .4; q.add(mesh(cube, bristle, 0, 0, .09, .022, .022, .13)); b.add(q); } body.add(b); return b; });
+		head.position.set(0, -.02, -.13); const eyes = new T.Group(); eyes.position.set(0, .15, -.03); head.add(mesh(cyl, dark, 0, .03, 0, .035, .14, .035), mesh(ball, shell, 0, .16, 0, .15, .14, .13), eyes); eyes.add(mesh(ball, mBlack, 0, 0, -.06, .11, .1, .06), mesh(ball, eye, 0, 0, -.1, .062, .062, .035), mesh(ball, mWhite, .022, .024, -.13, .014)); // the head turns on its own, so a Sweeper that tips up still looks at you
+		const brow = mesh(cube, trim, 0, .24, -.09, .25, .035, .1); brow.rotation.x = .35; head.add(brow); g.add(body); return { g, body, head, eyes, brow, brushes, roller, lamp, dust, eye };
 	}
-	function poseBear(b, time) {
-		const q = items.bear; q.g.visible = !!b; if (!b) return; const asleep = b.wake > 0, step = S.caught ? time * 14 : b.walk * 9;
-		q.eyes.scale.y = asleep ? .14 : 1; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(UP, b.yaw); q.body.rotation.x = b.climb * 1.45; q.head.rotation.x = S.caught ? -b.climb * 1.45 : 0; q.body.rotation.z = asleep ? 0 : Math.sin(step) * .06;
-		q.body.position.set(0, asleep ? -.1 + Math.sin(time * 2.2) * .012 : Math.abs(Math.sin(step)) * .025, -b.climb * .16);
-		q.legs.forEach((l, i) => { l.rotation.x = asleep ? (i < 2 ? 1.35 : -1.35) : Math.sin(step + (i === 0 || i === 3 ? 0 : Math.PI)) * (.55 + b.swim * .5); });
+	function poseSweeper(b, time) {
+		const q = items.sweeper; q.g.visible = !!b; if (!b) return; const asleep = b.wake > 0, spin = S.caught ? time * 22 : b.walk * 16;
+		q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(UP, b.yaw); q.body.rotation.x = b.climb * 1.45; q.body.rotation.z = asleep ? 0 : Math.sin(b.walk * 9) * .03; q.head.rotation.x = S.caught ? -b.climb * 1.45 : asleep ? -.45 : 0; q.head.rotation.y = asleep || S.caught ? 0 : Math.sin(time * 1.9) * .3;
+		q.body.position.set(0, asleep ? 0 : Math.sin(time * 40) * .004, -b.climb * .16); q.eyes.scale.y = asleep ? .16 : 1; q.brow.visible = !asleep; q.lamp.color.set(asleep ? Math.sin(time * 7) > 0 ? '#51cf66' : '#2b5a35' : '#ff922b'); q.brushes.forEach((o, i) => { o.rotation.y = i ? -spin : spin; }); q.roller.rotation.x = spin;
 	}
 	const crescent = (() => { const s = new T.Shape(); for (let i = 0; i <= 24; i++) { const a = -2.2 + i / 24 * 4.4; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * -1, Math.sin(a)); } for (let i = 24; i >= 0; i--) { const a = -1.55 + i / 24 * 3.1; s.lineTo(Math.cos(a) * -.72 + .5, Math.sin(a) * .84); } const g = new T.ExtrudeGeometry(s, { depth: .1, bevelEnabled: false }); return g; })();
 	function mouseModel() { // a tin mouse with a key in its back that turns while it runs
@@ -314,7 +312,7 @@ window.View = function (canvas) {
 		for (const m of S.R.marks) items.marks.push({ m, q: own(new T.Mesh(markGeo(m), basic({ color: '#e8590c', side: T.DoubleSide }))) });
 		for (const w of items.wires) own(w.me);
 		for (const p of S.players) { const q = robot(p.who == null ? SKIN[0] : SKIN[p.who + 1], p.keys); q.twin = twin(q.g); q.twinFace = q.twin.children[q.g.children.indexOf(q.body)].children[q.body.children.indexOf(q.face)]; scene.add(q.g, q.twin); q.loose = loose(p.who == null ? SKIN[0] : SKIN[p.who + 1]); q.grow = 1; items.bots.push(q); }
-		items.bear = bearModel(); items.bear.g.visible = false; scene.add(items.bear.g);
+		items.sweeper = sweeperModel(); items.sweeper.g.visible = false; scene.add(items.sweeper.g);
 		if (S.bomb) { items.fire = mesh(shell, fire(0)); items.shock = mesh(shell, fire(1, true)); for (const q of [items.shock, items.fire]) { q.visible = false; q.renderOrder = 7; scene.add(q); } items.puffs = Array.from({ length: 6 }, () => { const q = mesh(shell, fire(0)); q.visible = false; q.renderOrder = 7; scene.add(q); return { q, at: 0 }; }); }
 		for (const b of S.boxes) { if (b.mouse) { const { g, key, body } = mouseModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, key, body }); continue; } if (b.bomb) { const { g, spark } = bombModel(), t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t, spark }); continue; } const g = mesh(rounded(.8, .8, .8, .1), mBox); g.geometry.userData = {}; const uv = g.geometry.attributes.uv, ps = g.geometry.attributes.position, nn = g.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i); const [a, c] = n[1] > n[0] && n[1] > n[2] ? [x, z] : n[0] > n[2] ? [z, y] : [x, y]; uv.setXY(i, a / .8 + .5, c / .8 + .5); } g.userData.own = true; const t = twin(g); scene.add(g, t); items.boxes.push({ g, twin: t }); }
 		for (const g of S.gates) {
@@ -369,6 +367,7 @@ window.View = function (canvas) {
 		if (e.t === 'whole') { burst(V.add(e.p, [0, .8, 0]), 26, ['#ffe066', '#ffffff', '#74c0fc'], 2.6, 1.5, .9, .6); items.bots[e.i].grow = .05; }
 		if (e.t === 'open') burst(V.add(e.p, V.mul(e.n, .1)), 26, [COL[e.k], '#ffffff'], 3.4, 0, .9, .5);
 		if (e.t === 'pass') { burst(e.p, 12, [COL[e.b]], 2.6, 0, .8, .5); }
+		if (e.t === 'sweep') { items.sweeper.dust.color.set(COL[e.k]); burst(e.p, 34, [COL[e.k], '#ced4da', COL[e.k], '#ffffff'], 3, .6, 1.1, .8); }
 		if (e.t === 'splash') burst(e.p, 40, ['#4dabf7', '#a5d8ff', '#e7f5ff'], 3.2, 5, 1.2, .9);
 		if (e.t === 'star') burst(e.p, 24, ['#ffd43b', '#fff3bf'], 3, 1.5, 1, .7);
 		if (e.t === 'pad') burst(e.p, 14, ['#f06595', '#ffdeeb'], 3, 3, 1, .5);
@@ -399,7 +398,7 @@ window.View = function (canvas) {
 			m4.makeBasis(FLAT.x.set(...P.r), FLAT.y.set(...P.up), FLAT.z.set(...P.n)); d.g.quaternion.setFromRotationMatrix(m4); d.g.position.set(...V.add(P.c, V.mul(P.n, .01))); d.g.scale.setScalar(Math.max(.01, s * pop));
 			d.ring.material.uniforms.time.value = time; d.linked = !!S.linked(k);
 		}
-		S.players.forEach((p, i) => { const q = items.bots[i]; pose(q, p, dt); q.g.visible = !p.out; q.grow = Math.min(1, q.grow + dt * 4); q.g.scale.setScalar(q.grow < 1 ? q.grow * (1.7 - .7 * q.grow) : 1); for (const o of q.loose) if (o.t < 7.1) tumble(o, dt); }); poseBear(S.bear, time);
+		S.players.forEach((p, i) => { const q = items.bots[i]; pose(q, p, dt); q.g.visible = !p.out; q.grow = Math.min(1, q.grow + dt * 4); q.g.scale.setScalar(q.grow < 1 ? q.grow * (1.7 - .7 * q.grow) : 1); for (const o of q.loose) if (o.t < 7.1) tumble(o, dt); }); poseSweeper(S.sweeper, time);
 		S.boxes.forEach((b, i) => { const q = items.boxes[i]; q.g.visible = b.pop <= 0; q.g.position.set(...b.p); q.g.quaternion.setFromAxisAngle(v3.set(0, 1, 0), b.yaw); if (b.mouse) { q.key.rotation.y = b.held ? 0 : time * 7; q.body.position.y = b.ground ? Math.abs(Math.sin(b.walk * 14)) * .025 : 0; } });
 		if (S.bomb) {
 			const B = S.bomb, q = items.boxes[S.boxes.indexOf(B.box)], hurry = B.on && B.left < 10; clock(minutes(B.left), B.on); q.spark.visible = B.on; q.spark.scale.setScalar(.05 + .03 * Math.abs(Math.sin(time * 31))); const s = B.on && !S.winT ? 1 + (hurry ? .07 : .025) * Math.max(0, Math.sin(time * (hurry ? 12.6 : 6.3))) : 1; q.g.scale.setScalar(s);
@@ -423,7 +422,7 @@ window.View = function (canvas) {
 		items.targets.forEach((r, i) => { const l = S.receivers[i].lit; r.m.color.set(l ? '#fff3bf' : '#2b3040'); r.rim.color.set(l ? '#ffe066' : CH[r.ch]); });
 		items.beams.forEach((g, i) => { const b = S.beams[i]; g.visible = !!b; if (!b) return; g.position.set(...b.a); g.lookAt(...b.b); g.scale.z = Math.max(.01, V.len(V.sub(b.b, b.a))); });
 		items.blobs[items.blobs.length - 1].visible = false;
-		[...S.players, ...S.boxes, ...S.bear && S.bear.climb < .5 && S.bear.swim < .5 ? [S.bear] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || b.out || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.bear ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
+		[...S.players, ...S.boxes, ...S.sweeper && S.sweeper.climb < .5 && S.sweeper.swim < .5 ? [S.sweeper] : []].forEach((b, i) => { const q = items.blobs[i], h = S.cast(b.p, [0, -1, 0], 12, t => S.hard(t) || t === WATER), y = h.p[1], d = b.p[1] - b.h[1] - y; let over = false; for (const k in S.portals) { const P = S.portals[k]; if (P && S.linked(k) && P.n[1] > .5 && Math.abs(P.c[1] - y) < .1 && Math.abs(V.dot(V.sub(b.p, P.c), P.r)) < 1 && Math.abs(V.dot(V.sub(b.p, P.c), P.up)) < 1.4) over = true; } q.visible = (b.pop || b.out || 0) <= 0 && h.hit && d > -.1 && !over; const s = (b.player || b === S.sweeper ? 1.15 : 1.35) * Math.max(.3, 1 - d * .09); q.scale.set(s, s, 1); q.position.set(b.p[0], y + .012 + i * .001, b.p[2]); });
 		items.pings.forEach((g, i) => { const p = S.pings.find(q => q.i === i); g.visible = !!p; if (p) { g.position.set(...p.p); g.userData.size = 1 + .25 * Math.sin(time * 9); } });
 		for (const q of items.tracers) { q.t = Math.max(0, q.t - dt * 6); q.q.visible = q.t > 0; q.m.opacity = q.t; q.q.scale.set(.03 * q.t + .005, .03 * q.t + .005, q.len || 1); }
 		for (let i = live.length - 1; i >= 0; i--) { const b = live[i]; b.t += dt; if (b.t > b.life) { live.splice(i, 1); continue; } b.v[1] -= (b.g == null ? 9 : b.g) * dt; for (let k = 0; k < 3; k++) { b.v[k] *= Math.exp(-dt * 1.2); b.p[k] += b.v[k] * dt; } b.r += b.w * dt; }
