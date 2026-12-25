@@ -325,7 +325,7 @@ function Sim(def, count, expert) { // expert: a little bear comes after the robo
 	function drop(p, throwIt) {
 		const b = p.hold; if (!b) return;
 		p.hold = null; b.held = null; p.far = 0;
-		if (throwIt) { const d = qrot(S.eyeState(p).q, [0, 0, -1]); let v = add(mul(d, 11), mul(p.v, .5)); if (b.side) v = S.throughDir(S.portals[b.side], linked(b.side), v); b.v = v; ev('throw', { p: b.p }); }
+		if (throwIt) { const d = qrot(S.eyeState(p).q, [0, 0, -1]); let v = add(mul(d, 11), mul(p.v, .5)); if (b.side) v = S.throughDir(S.portals[b.side], linked(b.side), v); b.v = v; ev('throw', { p: b.p, i: p.i }); }
 		else { b.v = mul(b.v, .3); ev('drop', { p: b.p }); }
 	}
 	S.drop = drop;

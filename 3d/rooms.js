@@ -108,7 +108,7 @@ const SOLO = [
 		b.start(4, 7, 2, 215).exit(24, 4, 6);
 		b.star(1, 7, 1).star(7, 12, 14).star(18, 4, 9);
 	} },
-	{ name: 'Good throw', hint: 'The two portal buttons throw what you carry. Aim up a little, along the light.', size: [15, 11, 21], build(b) {
+	{ name: 'Good throw', throws: true, hint: 'The two portal buttons throw what you carry. Aim up a little, along the light.', size: [15, 11, 21], build(b) {
 		b.fill(1, 1, 1, 13, 2, 8, DARK).fill(1, 1, 9, 13, 1, 15, WATER).fill(1, 1, 16, 13, 1, 19, DARK).emitter(6, 2, 20, [0, 0, -1]).receiver(6, 2, 8, [0, 0, 1], 'orange');
 		b.fill(1, 3, 1, 3, 6, 3, DARK).fill(0, 7, 1, 0, 9, 4, WHITE).fill(5, 3, 0, 9, 6, 0, WHITE).box(2, 7, 2).fill(14, 3, 6, 14, 6, 8, WHITE);
 		b.fill(10, 3, 1, 13, 9, 4, DARK).fill(10, 3, 1, 13, 5, 3, AIR).gate(10, 3, 1, 10, 5, 3, 'orange', 0, true);
@@ -224,7 +224,7 @@ const COOP = [
 		b.start(4, 1, 4, FWD).start(15, 1, 4, FWD).exit(6, 1, 17, 0).exit(12, 1, 17, 1);
 		b.star(9, 1, 1).star(19, 1, 12).star(18, 1, 15);
 	} },
-	{ name: 'Catch!', hint: 'Blue has the box and Red has the button. The portal buttons throw what you carry.', size: [17, 11, 18], build(b) {
+	{ name: 'Catch!', throws: true, hint: 'Blue has the box and Red has the button. The portal buttons throw what you carry.', size: [17, 11, 18], build(b) {
 		b.fill(8, 1, 1, 8, 3, 11, DARK).fill(1, 1, 12, 15, 9, 12, DARK).fill(3, 1, 12, 5, 3, 12, AIR).gate(3, 1, 12, 5, 3, 12, 'green', 2).fill(11, 1, 12, 13, 3, 12, AIR).gate(11, 1, 12, 13, 3, 12, 'green', 2);
 		b.box(3, 1, 5).button(13, 1, 8, 'green').fill(0, 1, 3, 0, 3, 9, WHITE).fill(1, 1, 0, 7, 3, 0, WHITE).fill(16, 1, 2, 16, 3, 6, WHITE).fill(9, 1, 0, 15, 3, 0, WHITE);
 		b.start(5, 1, 3, FWD).start(11, 1, 3, FWD).exit(4, 1, 15, 0).exit(12, 1, 15, 1);
@@ -312,7 +312,7 @@ const COOP = [
 		b.start(7, 3, 2, FWD).start(13, 3, 2, FWD).exit(3, 3, 24, 0).exit(17, 3, 24, 1);
 		b.star(1, 3, 7).star(19, 3, 7).star(9, 3, 24);
 	} },
-	{ name: 'Hot potato', hint: 'Every gate needs two buttons pressed on the other side: stand on one, and put the bomb on the other. Then throw it to your friend through the gap. It starts ticking when you lift it.', size: [17, 10, 28], build(b) {
+	{ name: 'Hot potato', throws: true, hint: 'Every gate needs two buttons pressed on the other side: stand on one, and put the bomb on the other. Then throw it to your friend through the gap. It starts ticking when you lift it.', size: [17, 10, 28], build(b) {
 		b.fill(8, 1, 1, 8, 8, 26, GLASS).fill(8, 1, 9, 8, 7, 9, DARK).fill(8, 3, 9, 8, 7, 19, DARK).fill(8, 1, 14, 8, 7, 14, DARK).fill(8, 1, 19, 8, 7, 19, DARK).fill(8, 4, 10, 8, 6, 13, AIR).fill(8, 4, 15, 8, 6, 18, AIR); // two windows without glass, in a frame that shows them and carries the dashed lines
 		b.fill(9, 1, 9, 15, 8, 9, DARK).fill(11, 1, 9, 13, 3, 9, AIR).gate(11, 1, 9, 13, 3, 9, ['green', 'green2'], 2).button(2, 1, 5, 'green').button(6, 1, 5, 'green2');
 		b.fill(1, 1, 14, 7, 8, 14, DARK).fill(3, 1, 14, 5, 3, 14, AIR).gate(3, 1, 14, 5, 3, 14, ['purple', 'purple2'], 2).button(10, 1, 15, 'purple').button(14, 1, 15, 'purple2');

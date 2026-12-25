@@ -72,6 +72,11 @@ async function onAPhone(name) {
 	await page.evaluate(() => { __game3d.S.bomb.left = .2; }); say(await until(page, () => /Boom/.test(document.querySelector('.news.on')?.textContent)), 'when time is up, it goes off and the screen says so'); say(await until(page, () => !__game3d.S.blown && !__game3d.S.bomb.on && __game3d.S.bomb.left === 60) && await at(page, 'play'), 'then the room starts over');
 	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu');
 
+	await touch.tap('.card[data-i="0"] [data-r="15"]'); await at(page, 'play'); await toBox(page); await frames(page); say(await page.locator('.tip.on').count() === 0, 'nothing about throwing before you pick up the box'); await touch.tap('#tgrab');
+	say(await until(page, () => /^Tap Throw to throw the box/.test(document.querySelector('#h0 .tip.on')?.textContent)), 'picking up a box you need to throw says to tap Throw'); await page.waitForTimeout(250); await hears(t, ['#h0 .tip'], '6-how-to-throw'); await page.evaluate(() => TESS.say('end', true));
+	for (const q of ['#where', '#count', '#tpause', '#stamp', '#tjump', '#tone', '#ttwo', '#tduck', '#tgrab', '#stick']) say(!await overlap(page, '#h0 .tip', q), 'how to throw does not cover ' + q); await touch.tap('#tone'); say(await until(page, () => !document.querySelector('.tip.on') && !__game3d.S.players[0].hold), 'it goes once you throw');
+	await touch.tap('#tpause'); await at(page, 'pause'); await touch.tap('.row >> text=Main menu'); await at(page, 'menu');
+
 	await touch.tap('.card[data-i="0"] [data-r="0"]'); await at(page, 'play'); await win(page);
 	await shot('4-won'); await hears(t, ['#rtitle', '#rstats', '#rpicks', '#fs', '#stamp'], '4-won-narrator');
 	const picks = await page.locator('.choice').evaluateAll(q => q.map(e => { const b = e.getBoundingClientRect(); return { text: e.textContent, w: Math.round(b.width), inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; }));
@@ -126,6 +131,11 @@ async function onALaptop(name) {
 	await page.evaluate(() => __game3d.load(1, 19)); say(await until(page, () => __game3d.S.bomb.on && __game3d.S.bomb.left < 39.5 && [...document.querySelectorAll('.news.on')].map(e => e.textContent).join() === 'Get home before the bomb goes off!,Get home before the bomb goes off!'), 'both players are told that a bomb is ticking'); for (const q of ['#where', '#count', '.news.on']) say(!await overlap(page, '#fuse', q), 'the countdown and ' + q + ' do not overlap');
 	await page.keyboard.press('Escape'); await at(page, 'pause'); const left = await page.evaluate(() => __game3d.S.bomb.left); await page.waitForTimeout(600); say(await page.evaluate(() => __game3d.S.bomb.left) === left, 'pausing stops the countdown'); await page.keyboard.press('Escape'); await at(page, 'play');
 	await page.evaluate(() => { __game3d.S.bomb.left = .2; }); say(await until(page, () => __game3d.S.blown > .3), 'the bomb goes off for both'); await shot('8-boom'); say(await until(page, () => !__game3d.S.blown && __game3d.S.bomb.left > 30) && await roomShown(page) === 'Room 20 of 21', 'then the room starts over');
+	const tips = () => page.evaluate(() => ['h0', 'h1'].map(q => document.querySelector(`#${q} .tip.on`)?.textContent || '').join('|')), X = 2, RT = 7;
+	await page.evaluate(() => __game3d.load(1, 9)); await toBox(page); await press(X); say(await until(page, () => /^Left or right trigger throws the box/.test(document.querySelector('#h0 .tip.on')?.textContent)) && /\|$/.test(await tips()), 'with a controller, the player who lifts the box is told the triggers throw it', await tips()); await page.waitForTimeout(250); await hears(t, ['#h0 .tip'], '9-how-to-throw');
+	await press(RT); say(await until(page, () => !__game3d.S.players[0].hold) && await tips() === '|', 'it goes once they throw');
+	await page.evaluate(() => __game3d.load(0, 15)); await toBox(page); await page.keyboard.press('KeyE'); say(await until(page, () => /^Left or right click throws the box/.test(document.querySelector('#h0 .tip.on')?.textContent)), 'with the keyboard and mouse, it names the mouse buttons', await tips()); await page.waitForTimeout(250); await shot('10-how-to-throw-mouse'); await page.keyboard.press('KeyE'); say(await until(page, () => !document.querySelector('.tip.on')), 'putting the box down hides it');
+	await page.evaluate(() => __game3d.load(0, 3)); await toBox(page); await page.keyboard.press('KeyE'); say(await until(page, () => !!__game3d.S.players[0].hold) && await tips() === '|', 'a room that needs no throw says nothing');
 	if (!slow) {
 		const paced = await page.evaluate(() => { // how sharp the picture ends up when the time between pictures is what f says
 			const g = __game3d, run = (n, f) => { for (let i = 0; i < n; i++) g.pace(f(g.view.scale)); return [g.view.scale, g.view.deep]; };
@@ -185,6 +195,9 @@ function frames(page) { return page.evaluate(() => new Promise(r => { let n = 4;
 function sameSize(page) { return page.locator('.rooms i').evaluateAll(q => new Set(q.map(e => { const b = e.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); })).size === 1); }
 function roomShown(page) { return page.locator('#where').textContent(); }
 function aim(page, x, y, z) { return page.evaluate(([x, y, z]) => { const S = __game3d.S, p = S.players[0], e = S.eyeState(p).p, d = [x - e[0], y - e[1], z - e[2]]; p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); }, [x, y, z]); }
+async function toBox(page) { // puts player 1 next to the box, looking at it
+	await page.evaluate(() => { const S = __game3d.S, p = S.players[0], b = S.boxes[0].p; for (const [x, z] of [[1.1, 0], [0, 1.1], [-1.1, 0], [0, -1.1]]) { p.p = [b[0] + x, b[1] + .4, b[2] + z]; p.v = [0, 0, 0]; const e = S.eyeState(p).p, d = [b[0] - e[0], b[1] - e[1], b[2] - e[2]]; p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); if (S.near(p) === S.boxes[0]) return; } });
+}
 async function hears({ page, say, shot }, clear, name) { // her longest line, in this place
 	await page.evaluate(() => { TESS.hush(); const q = Object.values(LINES).flat().sort((a, b) => b.length - a.length)[0], was = LINES.end; LINES.end = [q]; TESS.say('end', true); LINES.end = was; });
 	say(await until(page, () => document.getElementById('talk').classList.contains('on')), 'the narrator\'s words show'); await page.waitForTimeout(250);

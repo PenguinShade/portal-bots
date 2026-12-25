@@ -27,6 +27,7 @@
 	#talk { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: .6em; width: max-content; max-width: min(620px, calc(100vw - 340px)); font: 600 clamp(14px, 2.1vh, 22px)/1.3 system-ui, sans-serif; background: #10141fe0; border-radius: 16px; padding: .45em .9em .45em .5em; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; pointer-events: none; z-index: 6; }
 	#talk.on { opacity: 1; visibility: visible; }
 	#talk svg { width: 2.5em; height: 2.5em; flex: none; } #talk .mouth { transform-box: fill-box; transform-origin: center; } #talk.on .mouth { animation: mouth .34s infinite alternate; } @keyframes mouth { 0% { transform: scaleY(.45); } 55% { transform: scaleY(1.5); } 100% { transform: scale(.7, .9); } }
+	.hud .tip { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); font: 700 clamp(15px, 2.3vh, 24px)/1.3 system-ui, sans-serif; background: #10141fe0; border-radius: 14px; padding: .4em .8em; width: max-content; max-width: 94%; text-align: center; opacity: 0; transition: opacity .15s; } .hud .tip.on { opacity: 1; } .hud .tip b { color: var(--sun); }
 	.hud .near { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; opacity: 0; filter: drop-shadow(0 0 5px #ff3b30) drop-shadow(0 0 2px #ff3b30); }
 	.hud .near.on { opacity: 1; }
 	#seam { position: fixed; background: #10141f; display: none; }
@@ -96,6 +97,7 @@
 	#tpause::before { content: ''; position: absolute; left: 21px; top: 12px; width: 14px; height: 16px; border: solid #fff; border-width: 0 5px; }
 	body.touch #top { padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
 	body.touch #fuse { left: calc(50% + 38px); top: calc(5px + env(safe-area-inset-top)); transform: none; animation: none; font-size: 21px; } body.touch #fuse.on ~ #hint { top: calc(50px + env(safe-area-inset-top)); }
+	body.touch .hud .tip { max-width: calc(100% - 340px); font-size: 15px; } @media (orientation: portrait) { body.touch .hud .tip { max-width: 94%; } }
 	body.touch #talk { bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 390px); font-size: 15px; } @media (orientation: portrait) { body.touch #talk { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } body.touch #touch.on ~ #talk { bottom: calc(256px + env(safe-area-inset-bottom)); } } /* between the thumbs, or above them */
 	body.touch .panel { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 	body.touch .corner { bottom: calc(24px + env(safe-area-inset-bottom)); padding: 11px 14px; }

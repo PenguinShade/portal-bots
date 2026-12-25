@@ -17,11 +17,11 @@ const pick = SETS.map((s, i) => Math.min(s.length - 1, store.get('room-' + i, 0)
 const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false }, ui = {};
 const locked = () => document.pointerLockElement === cv;
 const lock = () => { if (TOUCH.on || set.swap && mode === 1 && pads.length > 1) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
-addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault(); usesPad = false; if (!keys[e.code]) pressed.push(e.code); keys[e.code] = true; SND.wake(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('mousemove', e => { if (locked() && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { mouse.x += e.movementX; mouse.y += e.movementY; } /* browsers can send one huge jump when they catch the mouse */ });
-cv.addEventListener('mousedown', e => { SND.wake(); if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; });
+cv.addEventListener('mousedown', e => { SND.wake(); usesPad = false; if (screen !== 'play') return; if (!locked()) { lock(); return; } if (e.button === 0) mouse.one = true; if (e.button === 2) mouse.two = true; });
 addEventListener('contextmenu', e => e.preventDefault());
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (!locked() && hadLock && screen === 'play') openPause(); hadLock = locked(); });
 for (const t of ['pointerdown', 'pointerup']) addEventListener(t, () => SND.wake()); // phones allow sound only once the finger lifts
@@ -36,7 +36,7 @@ function readPad(gp, dt) {
 	const X = o.mx < -.5 ? -1 : o.mx > .5 ? 1 : 0, Y = o.mz > .5 ? -1 : o.mz < -.5 ? 1 : 0;
 	if (X && X !== was.x) ui[X < 0 ? 'left' : 'right'] = true; if (Y && Y !== was.y) ui[Y < 0 ? 'up' : 'down'] = true;
 	if (edge(0)) ui.ok = true; if (edge(1)) ui.back = true; if (edge(9)) ui.start = true; if (edge(8)) ui.start = true; if (edge(3)) ui.hints = true; if (edge(2)) ui.bear = true;
-	if (gp.buttons.some((_, i) => edge(i))) { SND.wake(); if (mode === 0) TOUCH.set(false); } if (mode === 0 && (o.mx || o.mz || lm)) TOUCH.set(false);
+	if (o.mx || o.mz || lm || gp.buttons.some((_, i) => b(i))) usesPad = true; if (gp.buttons.some((_, i) => edge(i))) { SND.wake(); if (mode === 0) TOUCH.set(false); } if (mode === 0 && (o.mx || o.mz || lm)) TOUCH.set(false);
 	prev[gp.index] = { b: gp.buttons.map((_, i) => b(i)), x: X, y: Y, full };
 	return o;
 }
@@ -52,7 +52,7 @@ function readKeys(dt) {
 const mix = (a, b) => ({ mx: v.clamp(a.mx + b.mx, -1, 1), mz: v.clamp(a.mz + b.mz, -1, 1), lx: a.lx + b.lx, ly: a.ly + b.ly, jump: a.jump || b.jump, one: a.one || b.one, two: a.two || b.two, grab: a.grab || b.grab, ping: a.ping || b.ping, duck: a.duck || b.duck, low: a.low || b.low });
 const none = () => ({ mx: 0, mz: 0, lx: 0, ly: 0, jump: false, one: false, two: false, grab: false, ping: false, duck: false, low: false });
 const ducked = [false, false]; // a controller or the screen turns crouching on and off; a key holds it
-let owner = [[], []]; // which controller each robot listens to
+let owner = [[], []], usesPad = false; // which controllers each robot listens to, and whether the last thing touched was a controller
 function readAll(dt) {
 	ui = {}; let list = []; try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(q => q && q.connected && q.buttons.length > 3); } catch (e) {}
 	pads = list.sort((a, b) => a.index - b.index); const kb = mix(readKeys(dt), TOUCH.read()), pi = pads.map(q => readPad(q, dt));
@@ -71,7 +71,7 @@ const BEAR = '<svg viewBox="0 0 40 40"><circle cx="9" cy="10" r="6.5" fill="#a06
 const BOMB = '<svg viewBox="0 0 40 40"><path d="M24 11q3-7 9-5" fill="none" stroke="#c9a36a" stroke-width="3" stroke-linecap="round"/><circle cx="34" cy="6" r="4" fill="#ffd43b"/><rect x="18" y="8" width="10" height="7" rx="2" fill="#8d97ad" transform="rotate(20 23 11)"/><circle cx="18" cy="25" r="13" fill="#3a4152" stroke="#aab3c5" stroke-width="2"/></svg>'; $('fuse').innerHTML = BOMB + '<span></span>';
 const news = [0, 0]; // when each player's short message goes away
 function tell(i, text, s) { const e = $('h' + i).querySelector('.news'); e.textContent = text; e.classList.add('on'); news[i] = time + s; }
-for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="near">${BEAR}</div>`;
+for (const h of ['h0', 'h1']) $(h).innerHTML = `<svg class="cross" viewBox="0 0 46 46"><path class="back" d="${LEFT}"/><path class="back" d="${RIGHT}"/><path class="l" d="${LEFT}"/><path class="r" d="${RIGHT}"/><circle cx="23" cy="23" r="2.4"/></svg><div class="flash"></div><div class="home">You're home. Waiting for your friend</div><div class="news"></div><div class="tip"></div><div class="near">${BEAR}</div>`;
 function frames() { // where each robot's picture goes, in page pixels
 	const W = innerWidth, H = innerHeight;
 	if (!S || S.players.length < 2) return [{ x: 0, y: 0, w: W, h: H, fov: W > H ? 72 : 88 }];
@@ -96,9 +96,17 @@ function hud() {
 		if (!i && touching()) { ['tone', 'ttwo'].forEach((id, n) => { const s = $(id), t = full ? 'Throw' : ''; s.style.backgroundColor = view.COL[p.keys[n]] + '9c'; write(s, t); }); $('tduck').classList.toggle('low', p.low); $('tgrab').style.display = light.length ? '' : 'none'; write($('tgrab'), full ? 'Drop' : light.some(b => !b.bomb) ? 'Box' : 'Bomb'); $('tgrab').classList.toggle('near', full || light.length > 0 && !!S.near(p)); }
 		const t = S.blown, reach = t ? view.reaches(v.len(v.sub(p.p, B.box.p))) : 0; h.querySelector('.flash').style.opacity = t ? Math.max(.5 - t * 6, Math.min(.92, Math.max(0, t - reach + .06) * 9) * Math.max(0, 1 - Math.max(0, t - reach - .12) * 1.15)) : 0; // a blink when it goes off, and then the fire, when it gets here
 		h.querySelector('.home').classList.toggle('on', S.players.length > 1 && p.done && !S.winT); if (time > news[i]) h.querySelector('.news').classList.remove('on');
+		howToThrow(i, p);
 		const b = S.bear, near = h.querySelector('.near'), to = b ? v.sub(b.p, p.p) : null, far = b ? v.len(to) : 99, side = b ? Math.atan2(to[0] * Math.cos(p.yaw) - to[2] * Math.sin(p.yaw), -to[0] * Math.sin(p.yaw) - to[2] * Math.cos(p.yaw)) : 0, warn = b && b.wake <= 0 && far < 9 && Math.abs(side) > .6 && !S.caught && !S.winT;
 		near.classList.toggle('on', !!warn); if (warn) near.style.transform = `translate(${(Math.sin(side) * 118).toFixed(1)}px, ${(-Math.cos(side) * 118).toFixed(1)}px) scale(${(1.5 - far * .08).toFixed(2)})`; // the bear's face on a ring round the middle: up is ahead, down is behind you
 	});
+}
+
+// How to throw, for a player who has just picked something up in a room that needs a throw. It shows in the first such room of each game, and in a later one for anybody who has never thrown. It goes once they throw.
+const threw = [false, false];
+function howToThrow(i, p) {
+	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), on = !!p.hold && !!def.throws && !threw[i] && !S.winT && !S.blown && (def === SETS[mode].find(q => q.throws) || !store.get('threw', false)); e.classList.toggle('on', on); if (!on) return;
+	const it = p.hold.bomb ? 'the bomb' : 'the box', pad = owner[i].length > 0 && (mode === 1 || usesPad), t = !i && touching() ? `Tap <b>Throw</b> to throw ${it}. Drop puts it down` : pad ? `<b>Left or right trigger</b> throws ${it}. X puts it down` : `<b>Left or right click</b> throws ${it}. E puts it down`; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
 }
 
 /* ---------- menus ---------- */
@@ -163,7 +171,7 @@ document.addEventListener('fullscreenchange', () => { $('fs').textContent = docu
 
 /* ---------- rooms ---------- */
 let met = false; // whether she has said hello since the page opened
-function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (!met) { met = true; store.set('met-tess', true); } }
+function load(i, asked) { const was = S !== demo && SETS[mode][room]; room = (i + SETS[mode].length) % SETS[mode].length; pick[mode] = room; store.set('room-' + mode, room); S = PB.Sim(SETS[mode][room], mode + 1, set.expert); ducked.fill(false); caughtT = paws = 0; news.fill(0); view.build(S); roomT = 0; pad0 = pads.length; resume(); TESS.start(S, { again: was === SETS[mode][room], asked, first: !met, back: store.get('met-tess', false) }); if (was !== SETS[mode][room]) threw.fill(false); if (!met) { met = true; store.set('met-tess', true); } }
 function begin() {
 	need = sel === 1 && !pads.length; if (need) { SND.play({ t: 'no' }); drawMenu(); return; }
 	if (TOUCH.on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation.lock('landscape')).catch(() => {});
@@ -237,6 +245,7 @@ function tick(dt) {
 		view.fx(e); SND.play(e); if (screen === 'play') TESS.hear(e);
 		if (e.t === 'pass' && e.i >= 0) rumble(e.i, Math.min(.8, .15 + e.speed * .025), 90); if (e.t === 'bump' && e.i >= 0 && e.floor) rumble(e.i, Math.min(1, e.v * .04), 110); if (e.t === 'shot') rumble(e.i, .18, 45); if ((e.t === 'splash' || e.t === 'zap') && e.i >= 0) rumble(e.i, .6, 220); if (e.t === 'caught') rumble(e.i, 1, 500);
 		if (e.t === 'boom') S.players.forEach((p, i) => { rumble(i, 1, 1200); tell(i, 'Boom! Too late', 3); }); if (e.t === 'fuse') S.players.forEach((p, i) => tell(i, 'Get home before the bomb goes off!', 3)); if (e.t === 'tick' && e.left <= 5) S.players.forEach((p, i) => rumble(i, .25, 70));
+		if (e.t === 'throw') { if (SETS[mode][room].throws && !threw[e.i]) store.set('threw', true); threw[e.i] = true; }
 		if (e.t === 'zap') tell(e.i, 'Zapped! That shot bounced off a mirror', 2.6); if (e.t === 'caught') S.players.forEach((p, i) => tell(i, S.players.length < 2 || p === S.caught ? 'The bear got you!' : 'The bear got your friend!', 3));
 	}
 	if (S.bear && Math.floor(S.bear.walk / .4) !== paws) { paws = Math.floor(S.bear.walk / .4); const near = 1 - Math.min(...S.players.map(p => v.len(v.sub(p.p, S.bear.p)))) / 10; if (near > 0) SND.play({ t: 'paw', near }); }
