@@ -1,107 +1,12 @@
-// Plays every room of Portal Bots 3D without a browser, through the same inputs a controller gives.
+// Plays every 1 Player room of Portal Bots 3D without a browser, and checks the rules. coop-3d.js plays the 2 Players rooms.
 // Run: node test/play-rooms-3d.js      It fails if a room can't be finished, or can be finished in a way it shouldn't.
-const PB = require('../3d/sim.js'), { SOLO, COOP } = require('../3d/rooms.js');
-const { sub, len, dot, norm, qlook } = PB.v, DT = 1 / 120;
-let bad = 0;
-const check = (name, ok, more) => { if (!ok) bad++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (more ? '   ' + more : '')); };
+const { PB, SOLO, COOP, DT, game, check, need, tryIt, used, reach, as, never, can, also, without, from, lines, water, sweeps, expert, done } = require('./robots-3d.js');
+const { sub, len, dot, norm, qlook } = PB.v, co = name => COOP.find(r => r.name === name);
 
-function game(def, n, expert, [near, wait] = [1.7, 7]) { // near: how close the Sweeper may come before a robot runs, and wait: how far from its place it leads the Sweeper off
-	const S = PB.Sim(def, n, expert), G = { S, P: S.players, dodges: 0 }, busy = new Set();
-	G.run = (s, each) => { for (let i = 0; i < s / DT; i++) { if (S.caught) throw 'stopped: caught by the Sweeper ' + S.sweeper.p.map(v => v.toFixed(1)) + ' after ' + S.time.toFixed(0) + ' s, ' + G.dodges + ' dodges'; if (S.sweeper) for (const p of S.players) if (!busy.has(p) && p.ground && len(sub(p.p, S.sweeper.p)) < near) dodge(p); if (each && each() === true) return true; S.step(DT); } return false; };
-	// The Sweeper is close: run off to the far end, wait for it to come along, run round it or jump over it, and carry on where you were.
-	function dodge(p) {
-		busy.add(p); G.dodges++; const post = p.p.slice(), was = { yaw: p.yaw, pitch: p.pitch, in: S.players.map(q => [q.in.mx, q.in.mz, q.in.crouch]) }; for (const q of S.players) q.in.mx = q.in.mz = 0; p.in.crouch = false;
-		const B = S.sweeper, cellOf = q => [Math.floor(q.p[0]), Math.round(q.p[1] - q.h[1]), Math.floor(q.p[2])], ok = (x, y, z) => !S.hard(S.cell(x, y, z)) && !S.hard(S.cell(x, y + 1, z)) && S.hard(S.cell(x, y - 1, z)) && !S.gates.some(g => g.open < .9 && [x, y, z].every((v, i) => g.a[i] < v + 1 && g.b[i] > v)) && !S.boxes.some(b => !b.held && Math.abs(b.p[0] - x - .5) < .9 && Math.abs(b.p[2] - z - .5) < .9 && Math.abs(b.p[1] - y - .5) < 1) && !S.R.pads.some(q => Math.hypot(q.p[0] - x - .5, q.p[2] - z - .5) < 1.5 && Math.abs(q.p[1] - y) < 1) && !Object.values(S.portals).some(q => q && Math.hypot(q.c[0] - x - .5, q.c[2] - z - .5) < 1.3 && Math.abs(q.c[1] - y) < 1.6);
-		const ways = (a, gap) => { const from = new Map([[a.join(), null]]), todo = [a]; for (const c of todo) for (const [i, k] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = [c[0] + i, c[1], c[2] + k]; if (from.has(q.join()) || !ok(...q) || Math.hypot(q[0] + .5 - B.p[0], q[2] + .5 - B.p[2]) < gap) continue; from.set(q.join(), c); todo.push(q); } return { from, todo }; };
-		const go = (w, c) => { const way = []; for (let q = c; q; q = w.from.get(q.join())) way.unshift(q); for (const q of way.slice(1)) G.run(1.5, () => { const d = sub(B.p, p.p); if (p.ground && Math.hypot(d[0], d[2]) < 1.25 && dot(d, p.v) > 0) p.in.jump = true; return G.push(p, q[0] + .5, q[2] + .5) < .3; }); G.stop(p); };
-		for (let i = 0; i < 4 && len(sub(post, B.p)) < wait - 2; i++) { const w = ways(cellOf(p), 1.2), far = w.todo.slice().sort((a, b) => len(sub(b, B.p)) - len(sub(a, B.p)))[0]; go(w, far); G.run(12, () => len(sub(p.p, B.p)) < 1.6 || len(sub(post, B.p)) > wait); }
-		let w = ways(cellOf(p), 1.1); const back = [Math.floor(post[0]), Math.round(post[1] - .8), Math.floor(post[2])]; if (!w.from.has(back.join())) w = ways(cellOf(p), 0); if (w.from.has(back.join())) go(w, back);
-		G.walk(p, post[0], post[2], 2); p.yaw = was.yaw; p.pitch = was.pitch; S.players.forEach((q, i) => { [q.in.mx, q.in.mz, q.in.crouch] = was.in[i]; }); if (p.in.crouch) G.run(.4); busy.delete(p);
-	}
-	G.until = (f, s) => G.run(s || 6, () => !!f());
-	G.face = (p, to) => { p.tilt = [0, 0, 0, 1]; const d = sub(to, S.eyeState(p).p); p.yaw = Math.atan2(-d[0], -d[2]); p.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); };
-	G.shoot = (p, n, to) => { G.face(p, to); p.in[n ? 'two' : 'one'] = true; S.step(DT); const q = S.portals[p.keys[n]]; return !!q && q.age < DT * 2; };
-	// Walk to a spot by pushing the stick, whatever way the robot looks.
-	G.push = (p, x, z) => { const dx = x - p.p[0], dz = z - p.p[2], l = Math.hypot(dx, dz), s = Math.min(1, l * 2) / (l || 1), c = Math.cos(p.yaw), n = Math.sin(p.yaw); p.in.mx = (dx * c - dz * n) * s; p.in.mz = -(dx * n + dz * c) * s; return l; };
-	G.stop = p => { p.in.mx = p.in.mz = 0; };
-	G.walk = (p, x, z, s, jump) => { const r = G.run(s || 6, () => { if (jump && p.ground) p.in.jump = true; return G.push(p, x, z) < .15; }); G.stop(p); return r; };
-	G.bank = (p, n, to, ...mirrors) => { let im = to; for (const [axis, at] of mirrors.reverse()) { im = im.slice(); im[axis] = 2 * at - im[axis]; } return G.shoot(p, n, im); }; // a shot off mirrors: each one is [0, 1 or 2 for x, y or z, where its face is], in the order the shot meets them
-	G.throw = (p, to) => { G.face(p, to); G.run(.5); p.in.one = true; S.step(DT); };
-	G.enter = (p, k, s) => { const A = S.portals[k]; let went = false; const r = G.run(s || 5, () => { for (const e of S.events) if (e.t === 'pass' && e.i === p.i && e.a === k) went = true; S.events.length = 0; if (went) return true; G.push(p, A.c[0] - A.n[0], A.c[2] - A.n[2]); }); G.stop(p); return r; };
-	G.grab = (p, b) => { G.face(p, b.p); p.in.grab = true; S.step(DT); return p.hold === b; };
-	G.put = p => { p.in.grab = true; S.step(DT); };
-	G.at = p => p.p.map(v => v.toFixed(1)).join(',');
-	return G;
-}
-
-/* ---------- what can be reached by walking, jumping and any portals, with every gate as it starts ---------- */
-// One open block is enough to be somewhere, because a robot can crouch. It allows a bit more than a robot can really do (a full running jump everywhere), and it knows nothing about flings or bounce pads.
-// robots: which of them move and shoot. Returns a test: can any of them stand here?
-// tricks: what they may use besides that. crouch: aiming from low down. mirrors: how many a shot may turn at.
-function reach(def, n, robots, { crouch = true, mirrors = 2 } = {}) {
-	const S = PB.Sim(def, n), nodes = [], id = new Map(); for (let i = 0; i < 60; i++) S.step(1 / 60); // let the light settle its gates
-	const hard = (x, y, z) => S.hard(S.cell(x, y, z));
-	const shut = (x, y, z) => S.gates.some(g => g.open < .6 && [x, y, z].every((v, i) => g.a[i] < v + 1 && g.b[i] > v));
-	const free = (x, y, z) => !hard(x, y, z) && !shut(x, y, z);
-	for (let x = 1; x < S.W - 1; x++) for (let y = 1; y < S.H - 1; y++) for (let z = 1; z < S.D - 1; z++) if (free(x, y, z) && S.cell(x, y, z) !== PB.WATER && hard(x, y - 1, z)) { id.set([x, y, z].join(), nodes.length); nodes.push([x, y, z]); }
-	const open = (a, b) => { const l = Math.max(1, Math.ceil(len(sub(b, a)) * 4)); for (let i = 0; i <= l; i++) { const q = a.map((v, k) => Math.floor(v + (b[k] - v) * i / l)); if (!free(...q)) return false; } return true; };
-	const hop = (a, b) => { // up over the top of the jump, across, and down
-		const rise = b[1] - a[1]; if (rise > 1) return false;
-		const far = Math.hypot(b[0] - a[0], b[2] - a[2]), air = PB.JUMP / PB.GRAV + Math.sqrt(2 * (1.175 - rise) / PB.GRAV);
-		if (far > air * PB.RUN + .7) return false;
-		if (far < 1.5 && !rise) return open([a[0] + .5, a[1] + .5, a[2] + .5], [b[0] + .5, b[1] + .5, b[2] + .5]);
-		const y = Math.max(a[1], b[1]) + (rise === 1 ? .6 : 1.1), A = [a[0] + .5, y, a[2] + .5], B = [b[0] + .5, y, b[2] + .5];
-		return open(A, B) && open(B, [b[0] + .5, b[1] + .5, b[2] + .5]);
-	};
-	const spots = [], seen = new Set(); // every place a portal fits
-	for (let x = 0; x < S.W; x++) for (let y = 0; y < S.H; y++) for (let z = 0; z < S.D; z++) if (S.cell(x, y, z) === PB.WHITE) for (const nn of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-		if (hard(x + nn[0], y + nn[1], z + nn[2])) continue;
-		for (const hd of nn[1] ? [[1, 0, .1], [.1, 0, 1]] : [[0, 0, 1]]) {
-			const q = S.settle([x, y, z].map((v, i) => v + .5 + nn[i] * .5), nn, hd, null); if (!q) continue;
-			const key = q.c.join() + nn.join(); if (seen.has(key)) continue; seen.add(key); spots.push(q);
-		}
-	}
-	const drop = p => { for (let y = Math.floor(p[1]); y > 0; y--) { const c = [Math.floor(p[0]), y, Math.floor(p[2])]; if (!free(...c)) return null; if (S.cell(...c) === PB.WATER) return null; if (id.has(c.join())) return id.get(c.join()); } return null; };
-	for (const q of spots) {
-		const f = PB.v.add(q.c, PB.v.mul(q.n, q.n[1] ? 1 : .6)); q.out = drop(q.n[1] ? f : [f[0], q.c[1] - .7, f[2]]);
-		q.into = nodes.map((v, i) => i).filter(i => { const v = nodes[i], m = [v[0] + .5, v[1], v[2] + .5]; if (q.n[1] < 0) return false; if (q.n[1] > 0) return Math.abs(m[0] - q.c[0]) < 1.1 && Math.abs(m[2] - q.c[2]) < 1.1 && Math.abs(m[1] - q.c[1]) < .1; return Math.abs(dot(sub(m, q.c), q.n) - .5) < .3 && Math.abs(dot(sub(m, q.c), q.r)) < .8 && q.c[1] - 1 - m[1] < 1.1 && q.c[1] - 1 - m[1] > -.6; });
-	}
-	const at = robots.map(i => { const p = S.players[i].p; return new Set([id.get([Math.floor(p[0]), Math.round(p[1] - .8), Math.floor(p[2])].join())]); }), see = robots.map(() => new Set());
-	// The mirrors a shot could turn at, up to two in a row, as the way to the picture of a spot seen in them.
-	const front = (m, p) => dot(sub(p, m.c), m.n) > .01, flip = (m, p) => sub(p, PB.v.mul(m.n, 2 * dot(sub(p, m.c), m.n))), ways = [...mirrors > 0 ? S.mirrors.map(m => [m]) : [], ...mirrors < 2 ? [] : S.mirrors.flatMap(a => S.mirrors.filter(b => b !== a && dot(a.n, sub(b.c, a.c)) > .01 && dot(b.n, sub(a.c, b.c)) > .01).map(b => [a, b]))];
-	const inside = (m, p) => Math.abs(dot(sub(p, m.c), m.r)) <= m.hw && Math.abs(dot(sub(p, m.c), m.up)) <= m.hh;
-	const mirrored = (o, t, n) => ways.some(w => {
-		const last = w[w.length - 1]; if (!front(w[0], o) || !front(last, t)) return false; let im = t; for (let i = w.length - 1; i >= 0; i--) im = flip(w[i], im);
-		const d = norm(sub(im, o)), k = dot(sub(w[0].c, o), w[0].n) / dot(d, w[0].n); if (k < 0 || !inside(w[0], PB.v.add(o, PB.v.mul(d, k)))) return false;
-		const a = S.trace(o, d); return a.path.length === w.length + 1 && a.hit.hit && dot(a.hit.n, n) > .5 && len(sub(a.hit.p, t)) < .05;
-	});
-	S.players.forEach(p => { p.p = [-99, -99, -99]; }); // out of the way of the test shots
-	const heights = crouch ? [.75, 1.4, 2.5] : [1.4, 2.5];
-	const sees = (v, q) => heights.some(h => { const o = [v[0] + .5, v[1] + h, v[2] + .5]; if (h > 1 && hard(v[0], v[1] + 1, v[2])) return false; return [0, .8, -.8].some(k => mirrored(o, PB.v.add(q.c, PB.v.mul(q.up, k)), q.n)); }) || heights.some(h => { const o = [v[0] + .5, v[1] + h, v[2] + .5]; return [0, .8, -.8].some(k => { const t = PB.v.add(q.c, PB.v.mul(q.up, k)), d = sub(t, o); if (dot(d, q.n) >= -.05) return false; const c = S.cast(o, norm(d), len(d) + .2, S.opaque); return !c.gate && Math.abs(c.t - len(d)) < .05; }); });
-	for (let more = true; more;) {
-		more = false;
-		robots.forEach((_, k) => {
-			const todo = [...at[k]];
-			while (todo.length) { const a = todo.pop(); nodes.forEach((v, i) => { if (!at[k].has(i) && hop(nodes[a], v)) { at[k].add(i); todo.push(i); more = true; } }); }
-			for (let i = 0; i < spots.length; i++) if (!see[k].has(i)) for (const a of at[k]) if (sees(nodes[a], spots[i])) { see[k].add(i); more = true; break; }
-		});
-		robots.forEach((_, j) => { // a pair belongs to the robot that sees both spots; any robot may use it
-			const list = [...see[j]];
-			robots.forEach((_, k) => { if (!list.some(i => spots[i].into.some(v => at[k].has(v)))) return; for (const i of list) if (spots[i].out != null && !at[k].has(spots[i].out)) { at[k].add(spots[i].out); more = true; } });
-		});
-	}
-	reach.last = { at, see, spots, nodes }; return (x, y, z, who) => { const i = id.get([x, y, z].join()); if (i == null) throw Error(def.name + ': nobody can stand at ' + [x, y, z]); return who == null ? at.some(s => s.has(i)) : at[robots.indexOf(who)].has(i); };
-}
-module.exports = { PB, SOLO, COOP, game, reach };
-if (require.main !== module) return;
-
-/* ---------- 1 Player ---------- */
-const plays = [[], []];
-const solo = (i, f) => { plays[0][i] = f; const G = game(SOLO[i], 1); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.S) || ''; } catch (e) { why = e.stack; } check('1 Player ' + (i + 1) + ', ' + SOLO[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' ' + why); used('1 Player ' + (i + 1), G.S); };
-const used = (room, S) => { const B = S.bomb; if (B && S.winT) check(room + ': the bomb leaves a person at least twice the time these robots need', B.on && B.left > B.all / 2, `${(B.all - B.left).toFixed(1)} of ${B.all} s`); };
-const need = (ok, what) => { if (!ok) throw 'stopped: ' + what; };
+/* ---------- every room can be finished ---------- */
+const plays = {};
+const solo = (i, f) => { plays[SOLO[i].name] = f; const G = game(SOLO[i], 1); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.S) || ''; } catch (e) { why = e.stack; } check('1 Player ' + (i + 1) + ', ' + SOLO[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' ' + why); used('1 Player ' + (i + 1), G.S); };
 const need2 = (ok, what) => check(what, ok);
-const tryIt = f => (...a) => { try { return f(...a); } catch (e) { if (typeof e === 'string') return e; throw e; } };
 solo(0, tryIt((G, p) => { need(G.shoot(p, 0, [5.5, 5, 21]), 'far wall'); need(G.shoot(p, 1, [5.5, 5, 1]), 'near wall'); need(G.enter(p, 'r'), 'walk in'); G.walk(p, 5.5, 17.5); }));
 solo(1, tryIt((G, p) => { need(G.shoot(p, 0, [6.5, 13, 15.5]), 'ceiling'); need(G.shoot(p, 1, [6.5, 2, 1]), 'near wall'); need(G.enter(p, 'r'), 'walk in'); G.run(1.2); G.walk(p, 6.5, 16.5); }));
 solo(2, tryIt((G, p, S) => { need(G.shoot(p, 0, [5.5, 11.5, 1]), 'wall'); G.walk(p, 5.5, 4.8); need(G.shoot(p, 1, [5.5, 1, 7.5]), 'floor'); G.until(() => { G.push(p, 5.5, 7.5); return p.p[2] < 4; }, 4); G.stop(p); need(G.until(() => p.ground && p.p[2] > 15, 4), 'fly'); G.walk(p, 5.5, 20.5); }));
@@ -160,94 +65,7 @@ solo(39, tryIt((G, p, S) => { const [x, m] = S.boxes[0].mouse ? [S.boxes[1], S.b
 	G.face(p, [2.4, 1.3, 15.6]); G.run(.4); G.put(p); G.run(.3); G.walk(p, 4.5, 16); need(G.shoot(p, 0, [16, 2.5, 18.5]), 'where they end'); G.walk(p, 6.3, 16.2); need(G.shoot(p, 1, [9, 2, 15]), 'toward the watcher'); G.walk(p, 4, 15.6); need(G.grab(p, x), 'the box again'); const hide = () => G.face(p, [8.5, 2, 36.5]); hide(); G.run(.4); need(G.until(() => { hide(); G.push(p, 9, 16.4); return p.riding && p.p[0] > 8.4; }, 4), 'aboard'); G.stop(p); need(G.until(() => { hide(); return p.p[2] > 33; }, 9), 'ride ' + p.p); G.run(3, () => { hide(); if (p.riding) p.in.jump = true; return G.push(p, 5.6, 34) < .2; }); need(!p.out, 'unseen');
 	G.walk(p, 3.5, 38.6); G.face(p, [3.5, 1.6, 40.5]); G.run(.5); G.put(p); G.run(.5); need(S.on.moon, 'moon'); G.walk(p, 4.5, 41.5); G.walk(p, 4.5, 45.3, 4, true); G.until(() => p.ground, 3); need(p.p[1] > 4, 'up'); G.walk(p, 8.5, 44.4); G.walk(p, 8.5, 46.7); G.walk(p, 8.5, 59.5, 5, true); }));
 
-/* ---------- 2 Players ---------- */
-// In a room with swap: true, a and b, the portal names and the robot numbers below are the ones from before the two robots traded places.
-const made = []; // for each room: did Blue make portals, and did Red?
-const other = k => typeof k === 'string' ? { b: 'r', r: 'b' }[k[0]] + k.slice(1) : 1 - k;
-const roles = (def, f) => !def.swap ? f : (G, a, b, S) => { const enter = G.enter; G.enter = (p, k, s) => enter(p, other(k), s); return f(G, b, a, S); };
-const coop = (i, f) => { f = roles(COOP[i], f); plays[1][i] = tryIt(f); const G = game(COOP[i], 2); G.run(.3); let why = ''; try { why = tryIt(f)(G, G.P[0], G.P[1], G.S) || ''; } catch (e) { why = e.stack; } if (!G.S.caught) G.run(.2); made[i] = 'br'.split('').map(c => Object.keys(G.S.portals).some(k => k[0] === c && G.S.portals[k])); check('2 Players ' + (i + 1) + ', ' + COOP[i].name, G.S.winT > 0, 'at ' + G.at(G.P[0]) + ' and ' + G.at(G.P[1]) + ' ' + why); used('2 Players ' + (i + 1), G.S); };
-coop(0, (G, a, b) => { need(G.shoot(a, 0, [3.5, 5, 21]), 'a far'); need(G.shoot(a, 1, [3.5, 5, 1]), 'a near'); need(G.enter(a, 'b2'), 'a in'); G.walk(a, 3.5, 18.5); need(G.shoot(b, 0, [11, 13, 15]), 'b ceiling'); need(G.shoot(b, 1, [11, 5, 1]), 'b near'); need(G.enter(b, 'r2'), 'b in'); G.run(1.2); G.walk(b, 11.5, 18.5); });
-coop(1, (G, a, b, S) => { G.walk(a, 3.5, 4.5); G.walk(b, 8.5, 8.5); need(G.walk(b, 8.5, 13), 'b through'); G.walk(b, 3.5, 14.5); G.walk(a, 8.5, 8.5); need(G.walk(a, 8.5, 13), 'a through'); need(G.shoot(a, 0, [16, 8.6, 14]), 'balcony wall'); need(G.shoot(a, 1, [1, 2.5, 12.5]), 'low wall'); need(G.enter(a, 'b2'), 'a up'); G.until(() => a.ground, 3); G.walk(a, 14.5, 14.5); G.run(1); need(S.on.purple, 'purple on'); G.walk(b, 8.5, 15); need(G.walk(b, 8.5, 20.5), 'b through 2'); G.walk(b, 3.5, 22.5); G.walk(a, 11, 14.5, 3); G.run(.5); G.walk(a, 8.5, 16); need(G.walk(a, 8.5, 21), 'a through 2'); G.walk(a, 6.5, 24.5); G.walk(b, 5, 23.5, 2); G.walk(b, 8.5, 22.5, 2); G.walk(b, 10.5, 24.5); });
-coop(2, (G, a, b, S) => { G.walk(a, 8.5, 18.5); need(G.shoot(a, 0, [15, 5, 18]), 'hidden wall'); G.walk(a, 8.5, 5); need(G.shoot(a, 1, [15, 5, 1]), 'cell wall'); need(G.enter(b, 'b2'), 'b in'); G.run(.3); G.walk(b, 12.5, 18.5); need(S.on.purple, 'purple'); G.walk(a, 6.5, 3.5); need(G.walk(a, 2.5, 3.5), 'a through'); G.walk(b, 13, 21.3, 3); G.walk(b, 17.8, 21.4, 3); G.walk(b, 18.5, 18.5); });
-coop(3, (G, a, b, S) => { need(G.shoot(b, 0, [4, 1, 6.5]), 'floor'); need(G.shoot(b, 1, [4, 10, 5]), 'tower face'); G.until(() => { G.push(a, 4, 6.7); return S.events.some(e => e.t === 'pass'); }, 5); G.stop(a); need(G.until(() => a.ground && a.p[2] > 14.6, 4), 'fly'); G.walk(a, 4.5, 21.5); need(S.on.purple, 'purple'); G.walk(b, 12.5, 16.5); need(G.walk(b, 12.5, 25.5), 'b through'); G.walk(a, 4.5, 26.5); });
-coop(4, (G, a, b, S) => { need(G.shoot(a, 0, [4.5, 3.5, 13]), 'a under the beam'); G.walk(a, 7.5, 9); need(G.shoot(a, 1, [1, 6.5, 6.5]), 'a window wall'); need(G.shoot(b, 0, [20, 6.5, 6.5]), 'b high wall'); need(G.shoot(b, 1, [16.5, 3.5, 13]), 'b across from the target'); G.run(.3); need(S.receivers[0].lit, 'lit'); G.walk(a, 8.5, 11); G.walk(a, 8.5, 16.5); G.walk(a, 5.5, 16.5); G.walk(b, 12.5, 11); G.walk(b, 12.5, 16.5); G.walk(b, 15.5, 16.5); });
-coop(5, (G, a, b, S) => { need(G.shoot(b, 0, [5, 1, 10]), 'blue floor'); G.walk(b, 18.5, 13.5); need(G.shoot(b, 1, [14, 6, 14]), 'shaft ceiling'); G.walk(a, 5.5, 2.9, 2); need(G.grab(a, S.boxes[0]), 'grab'); G.walk(a, 5, 8.4); G.face(a, [5, 1.6, 9.6]); G.run(.5); G.put(a); G.until(() => S.on.green, 4); need(S.on.green, 'box in the shaft ' + S.boxes[0].p); G.walk(b, 17.5, 15.5); need(G.walk(b, 17.5, 19), 'b through'); G.walk(b, 13.5, 20.5); need(S.on.purple, 'purple'); G.walk(a, 2, 9); G.walk(a, 2, 14.5); G.walk(a, 5.5, 15); need(G.walk(a, 5.5, 20.5), 'a through'); G.walk(b, 17.5, 20.5); });
-coop(6, (G, a, b, S) => { need(G.shoot(b, 1, [9.5, 4, 1]), 'near wall'); G.walk(a, 2.5, 5.5); G.walk(b, 8.5, 4.5, 3); need(G.until(() => b.p[1] > 9.4 && Math.abs(b.v[1]) < 2, 4), 'bounce'); need(G.shoot(b, 0, [7.5, 5, 25]), 'hidden wall'); G.walk(b, 10.5, 3.5); G.until(() => b.ground, 3); need(G.enter(b, 'r2'), 'b in'); G.walk(b, 7, 21); G.walk(b, 2.5, 19.5); G.walk(a, 5, 3, 3); need(G.enter(a, 'r2'), 'a in'); G.walk(a, 5.5, 21.5); G.walk(b, 5, 19, 3); G.walk(b, 8.5, 21.5); });
-coop(7, (G, a, b, S) => {
-	G.walk(a, 14.5, 6.5); G.walk(b, 11, 8.5); need(G.shoot(b, 0, [4.5, 18, 2.5]), 'ceiling over the ledge'); need(G.shoot(b, 1, [6, 4, 4]), 'ledge front'); G.walk(b, 9, 8.5, 2); G.walk(b, 6, 8.5, 2); need(G.enter(b, 'r2') || G.walk(b, 6, 3, 2, true) || b.p[1] > 8, 'up'); G.run(1.4); need(b.p[1] > 11, 'on the ledge');
-	need(G.shoot(b, 0, [4.5, 12.5, 1]), 'wall behind'); G.walk(b, 4.5, 4.2, 1.5); need(G.shoot(b, 1, [4.5, 2, 6]), 'floor under the trapdoor'); G.until(() => { G.push(b, 4.5, 6); return b.p[2] < 3; }, 4); G.stop(b); need(G.until(() => b.ground && b.p[2] > 14.5, 4), 'fly');
-	need(G.shoot(b, 1, [4.5, 4.5, 4]), 'ledge front from over here'); G.walk(b, 2, 17, 4); G.walk(b, 2, 22.5, 4); need(G.shoot(b, 0, [8, 4, 21]), 'far side of the wall'); G.walk(a, 9.5, 8.6, 4); need(G.walk(a, 4.5, 8.4, 4), 'a round'); need(G.enter(a, 'r2') || a.p[2] > 20, 'a across'); G.run(.3);
-	need(G.shoot(a, 0, [5.5, 5.5, 21]), 'a under the beam'); need(G.shoot(a, 1, [15.5, 7.5, 21]), 'a across from the target'); G.run(.6); need(S.receivers[0].lit, 'lit');
-	G.walk(b, 10.5, 22); need(G.shoot(b, 0, [10.5, 10, 33]), 'ledge back wall'); need(G.shoot(b, 1, [10.5, 4, 21]), 'way in'); need(G.enter(b, 'r2'), 'b up'); G.walk(b, 11.5, 30.5); G.walk(a, 12, 23.5, 4); G.walk(a, 10.5, 23, 3); need(G.enter(a, 'r2'), 'a up'); G.walk(a, 9.5, 30.5); });
-coop(8, (G, a, b, S) => { G.walk(a, 1.5, 12.4); need(G.bank(a, 0, [6.5, 2.4, 15], [2, 19]), 'off the mirror'); need(G.shoot(a, 1, [14, 2.5, 1]), 'near wall'); need(G.enter(b, 'b2'), 'b in'); G.walk(b, 12.5, 16); need(G.shoot(b, 0, [20, 6, 16]), 'over the ledge'); need(G.shoot(b, 1, [12.5, 2, 19]), 'mirror wall'); need(G.enter(b, 'r2'), 'b up'); G.run(.4); G.until(() => b.ground, 2); G.walk(b, 18.5, 16.5); need(S.on.purple, 'purple'); G.walk(a, 9, 11.5); G.walk(a, 9, 16); G.walk(a, 6.5, 17.5); G.walk(b, 14, 16.5); G.walk(b, 12.5, 17.5); });
-coop(9, (G, a, b, S) => { G.walk(a, 4.6, 3.6); need(G.grab(a, S.boxes[0]), 'grab'); G.walk(a, 5.5, 4.5); G.throw(a, [8.5, a.p[1] + .6 + 3 * Math.tan(1.03), 4.5]); G.run(2.5); const x = S.boxes[0]; need(x.p[0] > 9, 'over the wall ' + x.p); G.walk(b, x.p[0] - 1.4, x.p[2] - .6, 4); need(G.grab(b, x), 'b grab ' + x.p); G.walk(b, 12.2, 6.6, 4); G.face(b, [13.4, 1.4, 8.4]); G.run(.6); G.put(b); G.run(.6); need(S.on.green, 'box on button ' + x.p); G.walk(a, 4.5, 11); G.walk(a, 4.5, 15.5); G.walk(b, 11, 9); G.walk(b, 12, 11); G.walk(b, 12.5, 15.5); });
-coop(10, (G, a, b, S) => { G.walk(a, 4, 6); G.walk(b, 13.5, 6.5); need(G.until(() => a.p[1] > 9, 4), 'boing'); G.until(() => { G.push(a, 4.5, 11); return a.ground; }, 3); need(a.p[1] > 8, 'on the ledge'); G.walk(a, 5, 9.2); need(G.shoot(a, 1, [12, 5, 1]), 'near wall'); G.walk(a, 7.4, 13); need(G.shoot(a, 0, [12, 5, 19]), 'far wall'); need(G.enter(b, 'b2'), 'b in'); G.walk(b, 12.5, 15.5); G.walk(a, 4.5, 15.5); });
-coop(11, (G, a, b, S) => { G.walk(b, 12, 6.8); G.walk(a, 4.5, 5.5); G.run(.6); G.walk(b, 12, 10.5); G.walk(a, 4.5, 9); G.run(.6); G.walk(b, 16, 10.5); G.walk(b, 16, 14.5); G.walk(a, 4.5, 5.5); G.run(.6); G.walk(b, 12, 14.5); G.walk(b, 12, 18); G.walk(b, 15.5, 20.5); need(S.on.purple, 'purple'); G.walk(a, 5, 14); G.walk(a, 5, 18); G.walk(a, 4.5, 20.5); G.walk(b, 9.5, 20.5); });
-coop(12, (G, a, b, S) => {
-	G.walk(b, 6.5, 6.4); G.walk(b, 6.5, 7.5); need(S.on.green, 'green'); G.walk(a, 3.5, 7.6); S.events.length = 0; G.bank(a, 0, [8, 3.5, 3], [2, 12]); need(S.events.some(e => e.t === 'zap' && e.i === 1), 'a standing Red gets hit'); G.run(.5);
-	G.walk(b, 6.5, 6.4); G.walk(b, 6.5, 7.5); b.in.crouch = true; G.run(.6); need(G.bank(a, 0, [8, 3.5, 3], [2, 12]), 'over Red'); need(G.shoot(a, 1, [4, 2, 4]), 'own wall'); need(G.enter(a, 'b2'), 'a out'); b.in.crouch = false; G.walk(a, 8, 5); G.walk(a, 11.5, 4); G.walk(b, 6.5, 5.5); G.walk(b, 11.5, 6); });
-coop(13, (G, a, b, S) => { need(G.shoot(a, 0, [5, 9, 10]), 'ceiling'); need(G.shoot(a, 1, [2.5, 4, 1]), 'near wall'); G.walk(b, 14.5, 4.4); need(G.enter(a, 'b2'), 'a in'); G.until(() => a.ground, 3); G.walk(a, 5.5, 9.5, 3); G.run(.6); G.walk(b, 14.5, 7); need(b.p[2] > 6, 'b through'); G.walk(b, 11.6, 10.5); need(G.shoot(b, 0, [18, 8, 11]), 'over the ledge'); need(G.shoot(b, 1, [12.5, 4, 16]), 'far wall'); need(G.enter(b, 'r2'), 'b up'); G.run(.4); G.until(() => b.ground, 2); G.walk(b, 16.5, 11.5); need(S.on.green, 'green'); G.walk(a, 5, 6, 2); G.run(.5); G.walk(a, 8.5, 2); G.walk(a, 13, 2); G.walk(a, 16.5, 2.5); G.walk(b, 13, 12); G.walk(b, 12.5, 14.5); });
-coop(14, (G, a, b, S) => { need(G.shoot(b, 0, [4.5, 7, 3.5]), 'ceiling from below'); G.until(() => { if (b.ground && b.p[2] > 5) b.in.jump = true; return G.push(b, 12, 14) < .3; }, 12); G.stop(b); need(b.p[1] > 8, 'up the stairs'); need(G.shoot(b, 1, [4.5, 11.8, 1]), 'loft wall'); G.walk(a, 4.5, 3.5, 3); G.until(() => { G.push(a, 4.5, 3.5); return S.events.some(e => e.t === 'pass'); }, 3); G.stop(a); G.until(() => a.ground && a.p[2] > 8, 4); need(a.p[1] > 3 && a.p[2] > 13, 'fly'); G.walk(a, 2.5, 20.5); need(S.on.purple, 'purple'); G.walk(b, 12.5, 16); G.walk(b, 12.5, 21.5); G.walk(a, 5.5, 21.5); });
-coop(15, (G, a, b, S) => { need(G.shoot(b, 0, [3.5, 1, 4]), 'floor'); need(G.shoot(b, 1, [3.5, 15, 4]), 'ceiling'); G.until(() => { G.push(a, 3.5, 4); return a.v[1] < -8; }, 5); G.stop(a); G.walk(b, 9, 12); G.run(1); need(G.shoot(b, 1, [3.5, 6, 9]), 'hidden wall'); need(G.until(() => a.ground && a.p[2] > 21, 5), 'fly'); G.walk(a, 2.5, 25.5); need(S.on.purple, 'purple'); G.walk(b, 10.5, 21); G.walk(b, 10.5, 26.5); G.walk(a, 4.5, 27.5); });
-coop(16, (G, a, b, S) => { need(G.shoot(b, 0, [4.5, 1, 5.4]), 'floor'); need(G.shoot(b, 1, [13, 11, 1]), 'high wall'); G.walk(a, 5.5, 1.5); G.walk(a, 4.5, 1.2); need(G.grab(a, S.boxes[0]), 'grab'); G.walk(a, 4.5, 3.4, 2); G.face(a, [4.5, 8.2, 5.4]); G.run(.6); G.put(a); const x = S.boxes[0]; G.run(4); need(x.p[0] > 9 && x.p[2] > 13, 'box flew ' + x.p); G.walk(b, x.p[0], x.p[2] - 1.5, 4); need(G.grab(b, x), 'b grab ' + x.p); G.walk(b, 13.8, 16.5, 4); G.face(b, [15.5, 2.4, 16.5]); G.run(.6); G.put(b); G.run(.6); need(S.on.green, 'box on button ' + x.p); G.walk(b, 12.5, 19); G.walk(b, 12.5, 25.5); G.walk(a, 6.5, 5, 2); G.run(.8); G.walk(a, 2.5, 8); G.walk(a, 2.5, 12.5); });
-coop(17, (G, a, b, S) => { G.walk(b, 12.5, 7); G.walk(a, 5.5, 3.5); G.run(.6); G.walk(b, 12.5, 10.5); need(b.p[2] > 9, 'b through'); G.walk(a, 5.8, 5); G.walk(a, 4, 6, 3); G.walk(b, 14.5, 11.5); need(G.until(() => a.p[1] > 9, 4), 'boing'); G.until(() => { G.push(a, 4.5, 10.5); return a.ground; }, 3); need(a.p[1] > 8, 'on the ledge');
-	G.walk(a, 6.5, 12.5); need(G.bank(a, 0, [13.8, 4.5, 18], [2, 24]), 'off the mirror'); need(G.shoot(a, 1, [16, 4.5, 12.5]), 'side wall'); G.walk(b, 9.5, 13.6); need(G.shoot(b, 0, [4.5, 1, 14.6]), 'floor under the ledge'); G.walk(b, 13, 12.5); need(G.enter(b, 'b2'), 'b across'); G.walk(b, 10, 21); need(G.shoot(b, 1, [4, 7.5, 19]), 'hidden wall');
-	G.walk(a, 4.5, 11.5); S.events.length = 0; G.until(() => { G.push(a, 4.5, 14.6); return S.events.some(e => e.t === 'pass'); }, 4); G.stop(a); need(G.until(() => a.ground && a.p[2] > 26, 4), 'fly'); G.walk(a, 4.5, 31.5); G.walk(b, 11.5, 21.5); });
-coop(18, (G, a, b, S) => { need(G.shoot(b, 0, [10.5, 4, 1]), 'near wall'); G.walk(b, 9, 7.6); need(G.shoot(b, 1, [1, 4, 15.5]), 'far side'); need(G.enter(b, 'r1'), 'b over'); need(G.enter(a, 'r1'), 'a over'); need(!S.bomb.on, 'not lit yet'); G.walk(a, 3, 15.5); need(G.shoot(a, 0, [20, 3.5, 4.5]), 'under the beam'); need(G.shoot(a, 1, [20, 7.5, 6.5]), 'across from the target'); G.run(.5); need(S.bomb.on, 'lit');
-	G.walk(b, 10.5, 15.5); G.walk(b, 10.5, 20); need(b.p[2] > 19, 'b through the gate'); need(G.shoot(b, 0, [10.5, 9.8, 26]), 'over the ledge'); need(G.shoot(b, 1, [6, 4, 19]), 'inside wall'); G.walk(b, 7, 20.3); need(G.enter(b, 'r2'), 'b up'); G.walk(a, 10.5, 15.4); G.walk(a, 10.5, 20); G.walk(b, 13.5, 24.5); G.walk(a, 7, 20.3); need(G.enter(a, 'r2'), 'a up'); G.run(.3); G.walk(a, 7.5, 24.5); });
-coop(19, (G, a, b, S) => { G.walk(a, 4, 7.4); G.walk(b, 17, 7.4); need(G.shoot(a, 0, [16, 4, 19.6]), 'the wall Red needs'); need(G.shoot(b, 0, [5, 4, 19.6]), 'the wall Blue needs'); need(G.shoot(a, 1, [13.5, 4, 1]), 'Red\'s near wall'); need(G.shoot(b, 1, [7.5, 4, 1]), 'Blue\'s near wall'); need(G.enter(a, 'r2'), 'a over'); need(G.enter(b, 'b2'), 'b over'); G.run(.3);
-	G.walk(a, 7.5, 18.5); need(S.on.green, 'green'); G.walk(b, 13.5, 20); G.walk(b, 13.5, 24.5); need(S.on.purple, 'purple'); G.walk(a, 7.5, 23); G.walk(a, 3.5, 24.5); G.walk(b, 17.5, 24.5); });
-coop(20, (G, a, b, S) => { const x = S.boxes[0], lob = (p, at, to) => { G.walk(p, ...at); G.throw(p, to); G.run(1.8); };
-	G.walk(a, 4.5, 6.9); need(G.grab(a, x), 'lift'); G.walk(a, 4.4, 7.2); G.face(a, [2.5, 1.4, 5.5]); G.run(.5); G.walk(a, 3.7, 6.7); G.face(a, [2.5, 1.4, 5.5]); G.run(.4); G.put(a); G.run(.4); need(S.on.green, 'bomb on green ' + x.p); G.walk(b, 12.5, 7.6); G.walk(a, 6.5, 5.5); need(S.on.green2, 'both green'); G.walk(b, 12.5, 12); need(b.p[2] > 10, 'b through');
-	G.walk(a, 3.8, 6.8); need(G.grab(a, x), 'a takes it'); lob(a, [4.6, 11.6], [8.5, 7.6, 11.9]); need(x.p[0] > 9, 'over to Red ' + x.p); G.walk(b, x.p[0] - .4, x.p[2] + 1.7, 3); need(G.grab(b, x), 'b takes it ' + x.p + ' ' + G.at(b)); G.walk(b, 12, 13.6); G.face(b, [10.5, 1.4, 15.5]); G.run(.5); G.walk(b, 11.7, 14.3); G.face(b, [10.5, 1.4, 15.5]); G.run(.4); G.put(b); G.run(.4); need(S.on.purple, 'bomb on purple ' + x.p); G.walk(a, 4.5, 12.6); G.walk(b, 14.5, 15.5); need(S.on.purple2, 'both purple'); G.walk(a, 4.5, 16.5); need(a.p[2] > 15, 'a through');
-	G.walk(b, 11.9, 14.4); need(G.grab(b, x), 'b takes it back'); lob(b, [12.2, 16.8], [8.5, 7.6, 16.9]); need(x.p[0] < 8, 'over to Blue ' + x.p); G.walk(a, x.p[0] + 1.6, x.p[2] + .6, 3); need(G.grab(a, x), 'a takes it ' + x.p + ' ' + G.at(a)); G.walk(a, 4, 18.6); G.face(a, [2.5, 1.4, 20.5]); G.run(.5); G.walk(a, 3.6, 19.2); G.face(a, [2.5, 1.4, 20.5]); G.run(.4); G.put(a); G.run(.4); need(S.on.orange, 'bomb on orange ' + x.p); G.walk(b, 12.5, 17.4); G.walk(a, 6.5, 20.5); need(S.on.orange2, 'both orange'); G.walk(b, 12.5, 24.5); G.walk(a, 4.5, 24.5); });
-const both = (G, a, x, z, b, u, w, s) => { const r = G.run(s || 6, () => { const p = G.push(a, x, z), q = G.push(b, u, w); return p < .15 && q < .15; }); G.stop(a); G.stop(b); return r; };
-const off = (G, p, x, s) => { p.in.jump = true; G.until(() => { G.push(p, x, p.p[2]); return Math.abs(p.p[0] - x) < .2 && p.ground; }, s || 3); G.stop(p); }; // out of the bubbles at the side
-const tide = (G, p, q, x, S, z = 12.4) => { G.walk(p, x, 7.4); let up = false; G.until(() => { if (!up && p.p[2] > 8) { p.in.jump = true; up = true; } G.push(p, x, 60); if (p.p[2] > z) G.push(q, q.p[0], q.p[2] + 3); return p.ground && p.p[2] > 16.5 || up && p.p[2] < 5; }, 5); G.stop(p); G.stop(q); return p.p[2] > 16.5; };
-const point = (G, p, m, x, z, to) => { G.walk(p, x, z); G.face(p, to); G.run(.5); G.put(p); };
-const catchIt = (G, p, m, s) => G.until(() => { const d = Math.hypot(m.p[0] - p.p[0], m.p[2] - p.p[2]); if (d > 1.5) G.push(p, m.p[0], m.p[2]); else G.stop(p); return d < 1.8 && G.grab(p, m); }, s || 8);
-coop(21, (G, a, b, S) => { both(G, a, 2.5, 4.5, b, 28.5, 4.5); need(S.on.green && S.on.green2, 'both pressed'); both(G, a, 14.8, 8, b, 16.2, 8); both(G, a, 14.8, 12.4, b, 16.2, 12.4, 1.5); need(a.p[2] > 11 && b.p[2] > 11, 'both in'); need(G.shoot(a, 0, [14.5, 2.5, 26]), 'far wall'); need(G.shoot(a, 1, [11, 2.5, 11]), 'near wall'); need(G.enter(a, 'b2'), 'a over'); G.walk(a, 12.5, 23.5); need(G.enter(b, 'b2'), 'b over'); G.walk(b, 18.5, 23.5); });
-coop(22, (G, a, b, S) => { G.walk(b, 2.5, 3.5); G.walk(a, 9.5, 10.5); need(G.walk(a, 9.5, 15.5), 'a in'); G.walk(a, 15.5, 15.5); need(G.shoot(a, 0, [2.5, 2, 1]), 'through the window'); G.walk(a, 5, 16.6); need(G.shoot(a, 1, [4.5, 2, 14]), 'the wall inside'); need(G.enter(b, 'b1'), 'b in'); need(G.until(() => S.gates[1].open > .9, 3), 'the inner bars'); G.walk(a, 9.5, 16.5); G.walk(a, 9.5, 20.5); G.walk(b, 9.5, 16.5); G.walk(b, 9.5, 20.5); G.walk(a, 5.5, 23.5); G.walk(b, 13.5, 23.5); });
-coop(23, (G, a, b, S) => { need(G.shoot(a, 0, [2.5, 2.5, 1]), 'by the button'); need(G.shoot(a, 1, [1, 2.5, 18.6]), 'by the light'); G.walk(b, 13.5, 8.8); G.walk(a, 2.5, 3.5); need(S.on.green, 'pressed'); need(G.enter(a, 'b1'), 'short cut'); G.run(3, () => { G.push(a, 3, 21.5); if (S.gates.slice(0, 2).every(g => g.open > .6)) G.push(b, 13.5, 14); return b.p[2] > 11.5; }); G.stop(b); G.stop(a); need(b.p[2] > 11.5, 'b through'); G.walk(b, 10.6, 20); need(G.shoot(b, 0, [18, 7, 20.5]), 'over the ledge'); need(G.shoot(b, 1, [12, 2, 31]), 'far wall'); need(G.enter(b, 'r2'), 'b up'); G.run(.4); G.until(() => b.ground, 2); G.walk(b, 16.5, 20.5); need(S.on.purple, 'purple'); G.walk(a, 4.5, 23.5); G.walk(a, 4.5, 28.5); G.walk(b, 13.5, 28.5); });
-coop(24, (G, a, b, S) => { G.walk(b, 12, 23.5); need(G.shoot(b, 0, [1, 2.5, 24]), 'by the second'); G.walk(b, 12, 35); need(G.shoot(b, 1, [1, 2.5, 36.5]), 'by the gate'); G.walk(b, 13.5, 30.5); G.walk(a, 4, 7); need(G.shoot(a, 0, [1, 2.5, 4.5]), 'by the first'); G.walk(a, 8, 11); G.walk(a, 8, 15); G.walk(a, 5, 20); need(G.shoot(a, 1, [1, 2.5, 20.5]), 'by the second'); need(G.enter(a, 'b2'), 'back'); G.walk(a, 2.5, 4.5); need(G.enter(a, 'b1'), 'one'); G.walk(a, 2.5, 22.5, 2); need(G.enter(a, 'r1'), 'two'); G.walk(a, 3.5, 38.5, 2); G.walk(a, 3.5, 42.5, 2); need(a.p[2] > 41, 'a through'); G.walk(a, 8.5, 43.5); G.walk(b, 15.5, 38); G.walk(b, 15.5, 43.5); G.walk(a, 3.5, 43.5); });
-coop(25, (G, a, b, S) => { need(G.shoot(a, 0, [8, 2, 3.5]), 'where they end'); G.walk(a, 7, 12); need(G.shoot(a, 1, [12.5, 2, 1]), 'over there'); G.until(() => { G.push(b, 12.5, 5); return b.riding; }, 3); G.stop(b); need(G.until(() => b.p[2] > 20, 9), 'ride'); off(G, b, 9.8); G.walk(b, 9.5, 21.5); need(S.on.purple, 'purple'); G.walk(a, 4.5, 12.5); G.walk(a, 4.5, 17); G.walk(a, 4.5, 21.5); G.walk(b, 9.5, 24.4); });
-coop(26, (G, a, b, S) => { need(G.shoot(a, 0, [9, 2, 3.5]), 'where they end'); G.walk(a, 7.6, 9); need(G.shoot(a, 1, [13.5, 1, 6]), 'floor'); G.walk(a, 7.6, 14); G.until(() => { G.push(b, 13.5, 6); return b.riding; }, 3); G.stop(b); need(G.until(() => b.p[1] > 11.7, 7), 'up'); G.run(.6); need(G.shoot(a, 1, [13.5, 9.5, 1]), 'high wall'); need(G.until(() => b.p[2] > 21.5, 9), 'across'); off(G, b, 10.6); G.walk(b, 10.5, 22.5); need(S.on.purple, 'purple'); G.walk(a, 4.5, 16.5); G.walk(a, 4.5, 21); G.walk(a, 4.5, 24.5); G.walk(b, 10.5, 26.5); });
-coop(27, (G, a, b, S) => { need(G.shoot(a, 0, [9, 2, 3.5]), 'where they end'); G.walk(a, 8.3, 8.5); need(G.shoot(a, 1, [13.5, 2, 1]), 'Red\'s wall'); G.until(() => { G.push(b, 13.5, 6); return b.riding; }, 3); G.stop(b); need(G.until(() => b.p[2] > 21, 9), 'b across'); off(G, b, 17.3); G.walk(b, 17.5, 22.5); need(S.on.purple, 'purple'); G.run(.6); need(G.shoot(b, 0, [13.5, 2, 26]), 'where they end now'); need(G.shoot(b, 1, [2.5, 2.5, 9]), 'the pillar'); G.walk(a, 5, 8.6); G.until(() => { if (a.ground) a.in.jump = true; G.push(a, 2.5, 11); return a.riding; }, 2); G.stop(a); need(G.until(() => a.p[2] > 21, 9), 'a across'); off(G, a, 5.5); G.walk(a, 5.5, 23.5); off(G, b, 17.3); G.walk(b, 17.3, 24.4); G.walk(b, 13.5, 24.6, 2); G.walk(b, 10.5, 23.5); });
-coop(28, (G, a, b, S) => { const x = S.boxes[0]; need(G.shoot(b, 0, [11, 2, 4.5]), 'where they end'); G.walk(b, 12, 9); need(G.shoot(b, 1, [6.5, 1, 6]), 'floor'); G.walk(b, 12, 13); G.walk(a, 7, 10.8); need(G.grab(a, x), 'grab'); G.walk(a, 6.5, 8.6); G.face(a, [6.5, 2, 6]); G.run(.4); G.put(a); need(G.until(() => x.p[1] > 12, 7), 'box up ' + x.p); G.run(.8); need(G.shoot(b, 1, [6.5, 9.5, 1]), 'high wall'); need(G.until(() => x.p[2] > 19, 9), 'box along ' + x.p); G.run(1); need(G.shoot(b, 1, [6.5, 1, 6]), 'let go'); need(G.until(() => S.on.green, 4), 'box down ' + x.p); G.walk(a, 2.5, 11); G.walk(a, 2.5, 22); G.walk(a, 7.5, 23.5); G.walk(b, 15.5, 18.5); G.walk(b, 15.5, 22.5); G.walk(b, 15.5, 25.5); G.walk(a, 3.5, 25.5); });
-coop(29, (G, a, b, S) => { const x = S.boxes[0]; G.walk(a, 3.5, 5.5); need(S.on.moon, 'moon'); G.walk(b, 8, 11.5); G.walk(b, 8, 15, 4, true); G.until(() => b.ground, 3); need(b.p[1] > 4, 'b up'); G.walk(b, 8, 16.5); need(G.grab(b, x), 'grab'); G.walk(b, 8, 13.6); G.face(b, [8, 5, 10]); G.run(.5); G.put(b); G.until(() => x.ground && x.p[1] < 2, 4); G.walk(a, x.p[0] - 1.5, x.p[2]); need(G.grab(a, x), 'a grabs ' + x.p); G.walk(a, 5.4, 5.5); G.face(a, [3.5, 1.6, 5.5]); G.run(.5); G.put(a); G.run(.4); need(S.on.moon, 'moon again'); G.walk(a, 4.5, 11.5); G.walk(a, 4.5, 15, 4, true); G.until(() => a.ground, 3); G.walk(a, 4.5, 19.5); G.walk(b, 8.5, 19.5); });
-coop(30, (G, a, b, S) => { G.walk(b, 10.5, 4.5); need(S.on.moon, 'moon'); need(tide(G, a, b, 3.5, S), 'a over'); G.walk(a, 4.5, 21.5); need(S.on.moon, 'moon again'); need(tide(G, b, a, 11.5, S), 'b over'); G.walk(b, 11.5, 25.5); G.walk(a, 3.5, 25.5); });
-coop(31, (G, a, b, S) => {
-	G.walk(a, 4.6, 6.4); need(G.shoot(a, 0, [2, 9.5, 1]), 'high wall'); need(G.shoot(a, 1, [5.5, 1, 4.6]), 'floor'); G.walk(b, 9, 5.5); G.walk(b, 11.5, 5.5); need(S.on.moon, 'moon');
-	G.walk(a, 11.5, 3.6); G.walk(a, 11.5, 1.8, 3, true); G.until(() => a.ground, 3); need(a.p[1] > 4, 'one'); G.walk(a, 8.5, 1.8, 3, true); G.until(() => a.ground, 3); need(a.p[1] > 7, 'two'); G.walk(a, 5.5, 1.8, 3, true); G.until(() => a.ground, 3); need(a.p[1] > 10, 'three ' + G.at(a));
-	G.walk(b, 11.5, 8 - 1.2); need(!S.on.moon, 'heavy'); G.until(() => { G.push(a, 5.5, 4.4); return a.p[1] < 4; }, 3); G.push(b, 11.5, 5.5); G.until(() => { G.push(b, 11.5, 5.5); G.push(a, 5.5, 4.6); return a.p[2] < 2 && a.p[1] > 6; }, 2); G.stop(a); G.until(() => { G.push(b, 11.5, 5.5); return a.ground; }, 4); G.stop(b); need(a.p[2] > 23, 'over');
-	G.walk(a, 5, 30); G.walk(a, 8, 32); need(G.shoot(a, 0, [9.5, 2.5, 29]), 'the other side'); G.walk(b, 8, 5.5); S.events.length = 0; need(G.enter(b, 'b2'), 'b over'); G.run(.5); G.walk(b, 9.5, 32.5); G.walk(a, 4.5, 32.5);
-});
-coop(32, (G, a, b, S) => {
-	G.walk(a, 3.5, 3); need(G.shoot(a, 0, [2.5, 2, 12]), 'where it lands'); G.walk(a, 6.5, 3); need(G.shoot(a, 1, [1, 2, 4.5]), 'across'); G.walk(b, 15.8, 2.2); need(G.shoot(b, 1, [15.5, 2, 12]), 'under the target'); G.walk(b, 13, 4.4); G.walk(b, 11.5, 2.5); need(G.shoot(b, 0, [18, 2, 4.5]), 'where it lands now'); G.run(.4); need(S.on.moon, 'moon');
-	G.walk(a, 7, 4); G.walk(a, 7, 10.6); G.walk(a, 7, 14, 4, true); G.until(() => a.ground, 3); need(a.p[1] > 4, 'a up'); G.walk(b, 11.2, 10.6); G.walk(b, 11.2, 14, 4, true); G.until(() => b.ground, 3); need(b.p[1] > 4, 'b up');
-	G.walk(a, 4, 13); need(G.shoot(a, 1, [18, 3, 3.2]) || G.shoot(a, 0, [18, 3, 3.2]) || G.shoot(a, 0, [1, 3, 3.5]), 'off'); G.run(.6); need(!S.on.moon, 'heavy'); G.walk(a, 4.5, 16.5); G.walk(a, 4.5, 22.5); G.walk(b, 14.5, 16.5); G.walk(b, 14.5, 22.5);
-});
-coop(33, (G, a, b, S) => { const m = S.boxes[0]; need(catchIt(G, a, m), 'catch'); point(G, a, m, 6, 5.5, [8, 1.2, 5.5]); G.walk(b, 11.2, 7); need(G.until(() => m.p[0] > 9.6, 5), 'through the first ' + m.p); need(catchIt(G, b, m), 'catch it'); point(G, b, m, 10.5, 6.6, [10.5, 1.2, 9]); need(G.until(() => S.on.green, 6), 'pressed ' + m.p); G.walk(a, 4.5, 8); G.walk(b, 14.5, 7.5); G.until(() => { G.push(a, 4.5, 11.5); G.push(b, 14.5, 11.5); return a.p[2] > 11 && b.p[2] > 11; }, 6); G.walk(a, 4.5, 16.5); G.walk(b, 14.5, 16.5); });
-coop(34, (G, a, b, S) => { const m = S.boxes[0]; G.walk(a, 3.5, 8.6); need(catchIt(G, b, m), 'catch'); point(G, b, m, 11.5, 7.5, [11.5, 1.2, 10]); need(G.until(() => S.on.green, 6), 'pressed ' + m.p); G.walk(a, 3.5, 12.5, 3); G.walk(a, 3.5, 22); need(G.shoot(a, 0, [11.5, 2, 26]), 'end of the lane'); need(G.shoot(a, 1, [7.5, 2, 26]), 'end of the other'); G.walk(b, 16.5, 8.6); need(G.until(() => S.on.purple, 16), 'purple ' + m.p); G.walk(b, 16.5, 12.5, 3); G.walk(b, 16.5, 23.5); G.walk(a, 2.5, 23.5); });
-coop(35, (G, a, b, S) => { const m = S.boxes[0]; need(G.shoot(a, 0, [9, 2, 3.5]), 'where they end'); G.walk(a, 7.6, 9); need(G.shoot(a, 1, [13.5, 2, 1]), 'in line'); G.walk(a, 7.6, 10); need(catchIt(G, b, m), 'catch'); G.walk(b, 14.8, 5); G.walk(b, 14.6, 3.2); G.face(b, [13.6, 2.2, 5]); G.run(.6); const y = b.yaw; b.yaw = Math.PI; G.run(.6); G.put(b); need(G.until(() => m.p[2] > 18.9, 9), 'across ' + m.p); G.run(.4); G.walk(a, 7.6, 12); need(G.shoot(a, 1, [12.2, 2, 1]), 'away'); need(G.until(() => S.on.green, 7), 'pressed ' + m.p); const go = () => { G.push(a, 4.5, 17); G.push(b, 22, 4.5); return a.p[2] > 16 && b.p[0] > 21.5; }; need(G.until(go, 6), 'both in'); G.walk(b, 22.5, 2.5); G.walk(a, 4.5, 20.5); });
-coop(36, (G, a, b, S) => { const m = S.boxes[0], n = S.boxes[1]; G.walk(b, 12.8, 1.6); need(G.shoot(b, 1, [16.5, 2, 30]), 'far end'); need(G.shoot(b, 0, [16.5, 2, 15]) , 'near end'); need(catchIt(G, b, n), 'b'); need(catchIt(G, a, m), 'a'); G.walk(a, 2.5, 6.4); G.face(a, [2.5, 1.2, 9]); point(G, b, n, 16.5, 6.4, [16.5, 1.2, 9]); const t = S.time; G.walk(b, 11.5, 8.5); G.until(() => S.time - t > 4.4, 9); G.put(a); G.walk(a, 7, 8.5); need(G.until(() => S.on.green && S.on.green2, 8), 'both down ' + m.p.map(v => v.toFixed(1)) + ' ' + n.p.map(v => v.toFixed(1))); G.until(() => { G.push(a, 7, 12); G.push(b, 11.5, 12); return a.p[2] > 11 && b.p[2] > 11; }, 3); G.walk(a, 6.5, 25.5); G.walk(b, 12.5, 25.5); });
-coop(37, (G, a, b, S) => { const x = S.boxes[0]; G.walk(b, 7.4, 3.2); need(G.grab(b, x), 'grab'); G.walk(b, 7.4, 6.6); G.face(b, [7.4, 1.6, 23]); b.yaw = Math.PI; b.pitch = -.12; G.walk(a, 1.5, 6.2, 3); G.walk(b, 4.5, 7.4); G.until(() => G.push(a, 4.5, 6.4) < .2, 2); need(G.until(() => { G.push(b, 4.5, 18.9); G.push(a, 4.5, b.p[2] - .95); return b.p[2] > 18.7; }, 9), 'down the hall'); G.until(() => { G.push(b, 7.3, 19.4); G.push(a, 1.7, 19.4); return b.p[0] > 6.9; }, 4); G.walk(a, 1.5, 21.5); G.walk(b, 7.5, 21.5); });
-coop(38, (G, a, b, S) => { const x = S.boxes[0]; G.walk(b, 10.6, 8.4); need(G.shoot(b, 0, [4.5, 10, 19.5]), 'over its head'); need(G.shoot(b, 1, [7.5, 1, 5.8]), 'floor'); G.until(() => { if (a.p[1] < 3) G.push(a, 7.5, 6.05); else G.stop(a); return S.watchers[0].out; }, 5); G.stop(a); need(S.watchers[0].out, 'stomp ' + G.at(a)); G.run(.4); G.walk(a, 6, 22); G.walk(a, 7.6, 18); need(G.shoot(a, 0, [14.5, 2.5, 22]), 'behind it'); G.walk(a, 5.4, 22.9); need(G.shoot(a, 1, [1, 2.5, 22.5]), 'here'); need(G.grab(a, x), 'grab'); G.walk(a, 4.5, 22.5); G.throw(a, [1, 2.4, 22.5]); need(G.until(() => S.watchers[1].out, 4), 'from behind ' + x.p); G.walk(b, 12.6, 9); G.walk(b, 14.5, 9.5); G.walk(b, 14.5, 17); G.walk(b, 11.5, 18); G.walk(b, 11.5, 25.5); G.walk(a, 2.5, 25.5); });
-coop(39, (G, a, b, S) => {
-	need(G.shoot(a, 0, [1, 2, 3.5]), 'the light'); G.walk(b, 11.5, 8.3); need(G.shoot(a, 1, [14.5, 2, 1]), 'its eyes'); need(G.shoot(b, 0, [18, 2, 16.5]), 'over there'); need(G.shoot(b, 1, [18, 2, 7.5]), 'and here'); G.run(.4); need(S.watchers[1].blind, 'dazzled'); G.walk(b, 16.8, 7.5); need(G.enter(b, 'r2'), 'b over'); G.until(() => { G.push(b, 15.5, 24); return b.p[2] > 23.5; }, 4); G.walk(b, 17, 26); need(b.p[2] > 23 && !b.out, 'b past');
-	need(G.shoot(a, 0, [1, 2, 16.5]), 'over there'); need(G.shoot(a, 1, [1, 2, 7.5]), 'and here'); G.walk(b, 14, 27); G.walk(b, 11.5, 26.5); G.run(.8); need(S.watchers[0].blind, 'dazzled too'); G.walk(a, 2, 7.5); need(G.enter(a, 'b2'), 'a over'); G.until(() => { G.push(a, 3.5, 24); return a.p[2] > 23.5; }, 4); G.walk(a, 1.5, 27.5); G.walk(b, 14, 27.3); G.walk(b, 17.5, 27.5);
-});
-coop(40, (G, a, b, S) => { const m = S.boxes.find(x => x.mouse), x = S.boxes.find(x => !x.mouse);
-	G.walk(a, 5.7, 11.5); need(G.shoot(a, 0, [18, 2, 8.5]), 'on Red\'s side'); need(G.shoot(a, 1, [2.5, 2, 1]), 'in the cage'); need(catchIt(G, b, m), 'catch'); point(G, b, m, 15, 8.5, [18, 1.2, 8.5]); G.walk(b, 13.5, 11.8); need(G.until(() => S.on.green, 9), 'pressed ' + m.p); G.until(() => { G.push(a, 6.5, 15.5); G.push(b, 13.5, 15.5); return a.p[2] > 15 && b.p[2] > 15; }, 6); G.stop(a); G.stop(b);
-	G.walk(a, 7, 20); need(G.shoot(a, 0, [15.5, 1, 17.5]), 'where they end'); G.walk(a, 7, 20.2); need(G.shoot(a, 1, [9.5, 2, 15]), 'out over the water'); G.walk(a, 5, 19.5); need(G.grab(a, x), 'grab'); G.walk(a, 7, 18.6); a.yaw = Math.PI; a.pitch = 0; G.run(.4); G.walk(b, 12.2, 15.8); G.until(() => { G.push(a, 9.5, 18.6); return a.riding; }, 3); G.stop(a); G.until(() => { G.push(b, 9.5, 17); return b.riding; }, 2); G.stop(b); need(G.until(() => b.p[2] > 32.6, 9), 'ride ' + G.at(a)); a.in.jump = b.in.jump = true; G.until(() => { G.push(a, 5, 35); G.push(b, 14, 34); return a.p[0] < 5.5 && b.p[0] > 13; }, 3); G.stop(a); G.stop(b); need(a.p[2] > 31.5 && b.p[2] > 31.5, 'both over ' + G.at(a) + ' ' + G.at(b));
-	G.walk(a, 5, 41); G.walk(a, 16.5, 41.5); need(S.on.moon, 'moon'); G.walk(b, 14, 40); G.walk(b, 7.5, 40); G.walk(b, 7.5, 43); let up = false; G.until(() => { if (!up) b.in.jump = up = true; G.push(b, 7.5, b.p[1] > 4.7 ? 60 : 44.2); if (b.p[1] > 5 && b.v[1] < 1.5) G.push(a, 16.5, 39); return up && b.ground && b.p[2] > 46; }, 5); G.stop(a); G.stop(b); need(b.p[1] > 4, 'b up ' + G.at(b)); G.walk(b, 3.5, 49.5); need(S.on.orange, 'orange'); G.walk(a, 16.5, 43.5); G.walk(a, 16.5, 50.5); G.walk(b, 7.5, 50.5);
-});
-
 /* ---------- no way round: walking, jumping and portals alone must not reach these places ---------- */
-const as = (def, n, robots, x, y, z, who, tricks) => def.swap ? reach(def, n, robots.map(other), tricks)(x, y, z, who == null ? who : other(who)) : reach(def, n, robots, tricks)(x, y, z, who);
-const never = (title, ...q) => check(title, !as(...q));
-const also = (def, more) => Object.assign({}, def, { build(b) { def.build(b); more(b); } });
-const can = (title, ...q) => check(title, as(...q));
 can('1 Player 2: portals alone reach the exit (the search itself works)', SOLO[1], 1, [0], 6, 7, 16);
 never('1 Player 3: needs a fling', SOLO[2], 1, [0], 5, 3, 20);
 never('1 Player 4: needs the gate', SOLO[3], 1, [0], 7, 1, 18);
@@ -274,34 +92,6 @@ never('1 Player 17: needs the fall', SOLO[16], 1, [0], 7, 6, 20);
 never('1 Player 18: the box needs the mirror', SOLO[17], 1, [0], 3, 3, 19, null, { mirrors: 0 });
 never('1 Player 18: the pad room needs its gate', SOLO[17], 1, [0], 13, 3, 6);
 never('1 Player 18: the exit needs the flight', SOLO[17], 1, [0], 14, 3, 18);
-never('2 Players 2: past the first gate', COOP[1], 2, [0, 1], 8, 1, 14);
-never('2 Players 3: Red alone stays put', COOP[2], 2, [1], 12, 3, 18);
-never('2 Players 3: Blue alone cannot leave', COOP[2], 2, [0], 2, 3, 3);
-never('2 Players 3: nobody opens the gate from Blue\'s side', COOP[2], 2, [0, 1], 2, 3, 3);
-can('2 Players 3: Red gets out with Blue\'s help', COOP[2], 2, [0, 1], 12, 3, 18, 1);
-never('2 Players 4: needs a fling', COOP[3], 2, [0, 1], 4, 5, 22);
-never('2 Players 5: needs the light', COOP[4], 2, [0, 1], 8, 1, 16);
-never('2 Players 6: needs the box', COOP[5], 2, [0, 1], 17, 1, 20);
-never('2 Players 7: needs the bounce', COOP[6], 2, [0, 1], 5, 3, 21);
-never('2 Players 8: needs a fling', COOP[7], 2, [0, 1], 15, 3, 16);
-never('2 Players 8: the exits need their gate', COOP[7], 2, [0, 1], 9, 7, 30);
-never('2 Players 9: needs the mirror', COOP[8], 2, [0, 1], 12, 1, 17, null, { mirrors: 0 });
-never('2 Players 9: Red alone stays put', COOP[8], 2, [1], 12, 1, 17);
-never('2 Players 10: needs the box', COOP[9], 2, [0, 1], 12, 1, 15);
-never('2 Players 10: Blue cannot carry it over', COOP[9], 2, [0], 12, 1, 5);
-never('2 Players 11: needs the bounce', COOP[10], 2, [0, 1], 4, 8, 15);
-never('2 Players 11: Red needs Blue up there', COOP[10], 2, [0, 1], 12, 3, 15);
-never('2 Players 12: needs the light and the dark', COOP[11], 2, [0, 1], 9, 1, 20);
-never('2 Players 14: needs both lights blocked', COOP[13], 2, [0, 1], 12, 3, 14);
-never('2 Players 14: Blue needs Red to let him out', COOP[13], 2, [0, 1], 16, 3, 2, 0);
-can('2 Players 14: Blue gets to the crossing', COOP[13], 2, [0], 5, 3, 9);
-never('2 Players 15: needs the bounce', COOP[14], 2, [0, 1], 5, 3, 21);
-never('2 Players 16: needs the speed', COOP[15], 2, [0, 1], 4, 3, 27);
-never('2 Players 17: Blue cannot carry it over', COOP[16], 2, [0, 1], 12, 2, 16, 0);
-never('2 Players 17: the exits need the box', COOP[16], 2, [0, 1], 12, 2, 25);
-never('2 Players 18: Blue needs the bounce', COOP[17], 2, [0, 1], 4, 8, 10);
-never('2 Players 18: Red needs the dark', COOP[17], 2, [0, 1], 12, 3, 10);
-never('2 Players 18: the exits are out of reach', COOP[17], 2, [0, 1], 4, 3, 31);
 never('1 Player 19: the exit needs its gate', SOLO[18], 1, [0], 15, 1, 21);
 can('1 Player 19: the crawl leads to the far side', SOLO[18], 1, [0], 8, 1, 17);
 never('1 Player 19: nothing but the crawl does', also(SOLO[18], b => b.fill(2, 1, 9, 2, 1, 9, PB.DARK)), 1, [0], 8, 1, 17);
@@ -351,57 +141,8 @@ never('1 Player 40: only the mouse gets to the button', SOLO[39], 1, [0], 12, 1,
 	lose('1 Player 39: nor in the dark', 38, (G, p, S) => { const z = zapped(G, S); G.walk(p, 3.5, 7.6); G.walk(p, 7.4, 8.6, 2); G.walk(p, 8.5, 10.5, 2); G.walk(p, 8.5, 19.5, 3); return z() ? '' : 'not seen'; });
 	lose('1 Player 40: nor on the bubbles', 39, (G, p, S) => { const z = zapped(G, S); p.p = [9, 2, 22]; S.portals.b = null; G.run(.1); p.p = [9, 1.8, 20]; G.run(1.2); return z() ? '' : 'not seen'; });
 }
-/* 2 Players 22 to 41 */
-for (const [i, what, ...cells] of [[21, 'the portals behind the gate', [12, 1, 23], [18, 1, 23]], [22, 'a friend on the button', [9, 1, 15], [5, 1, 23]], [23, 'the button and the dark', [13, 1, 14], [4, 1, 28]], [24, 'three buttons', [3, 1, 43], [15, 1, 43]], [25, 'the bubbles', [9, 1, 21], [4, 1, 21]], [26, 'the bubbles', [10, 8, 22], [4, 1, 24]], [27, 'the bubbles', [17, 1, 22], [5, 1, 23]], [28, 'the box in the shaft', [7, 1, 23], [15, 1, 25]], [29, 'the moon', [9, 4, 17], [4, 4, 19]], [30, 'the moon', [3, 1, 25], [11, 1, 25]],
-	[31, 'the flight', [4, 1, 32], [9, 1, 32]], [32, 'the moon', [4, 4, 16], [14, 4, 16]], [33, 'the mouse', [10, 1, 13], [4, 1, 16], [14, 1, 16]], [34, 'the mouse', [11, 1, 13], [7, 1, 18], [2, 1, 23], [16, 1, 23]], [35, 'the mouse', [13, 1, 24], [4, 1, 20], [22, 1, 2]], [36, 'both mice', [2, 1, 12], [16, 1, 23], [6, 1, 25], [12, 1, 25]], [40, 'the mouse', [2, 1, 6], [6, 1, 16], [13, 1, 16]]]) for (const c of cells) never(`2 Players ${i + 1}: ${c} needs ${what}`, COOP[i], 2, [0, 1], ...c);
-{ // what a robot can see from a part of the room, standing, crouching or in a jump: [x0, x1, z0, z1] of its feet, and the middles of the places where a portal would help
-	const seen = (i, [x0, x1, z0, z1], floor, ts) => { const S = PB.Sim(COOP[i], 2); for (let k = 0; k < 90; k++) S.step(1 / 60); S.players.forEach(p => { p.p = [-99, -99, -99]; }); let r = ''; for (let x = x0; x <= x1; x += .4) for (let z = z0; z <= z1; z += .4) for (const y of [.75, 1.4, 2.5]) if (!S.hard(S.cell(...[x, floor + y, z].map(Math.floor)))) for (const q of ts) { const o = [x, floor + y, z], d = sub(q, o), h = S.trace(o, norm(d)); if (h.hit.hit && len(sub(h.hit.p, q)) < .25) r = o.map(v => v.toFixed(1)) + ' sees ' + q; } return r; };
-	const wall = (x, z, w, d) => { const r = []; for (let i = .15; i < 1; i += .175) for (const y of [1.2, 2, 2.9, 3.8]) r.push([x + w * i, y, z + d * i]); return r; }, blind = (what, ...a) => { const r = seen(...a); check('2 Players ' + (a[0] + 1) + ': ' + what, !r, r); }, sees = (what, ...a) => check('2 Players ' + (a[0] + 1) + ': ' + what, !!seen(...a));
-	blind('Blue cannot see the light wall on Red\'s side', 32, [1.3, 8.7, 1.3, 11.7], 1, wall(14, 12, 3, 0)); blind('Red cannot see the light wall on Blue\'s side', 32, [10.3, 17.7, 1.3, 11.7], 1, wall(1, 12, 3, 0)); sees('but Blue sees it', 32, [1.3, 8.7, 1.3, 11.7], 1, wall(1, 12, 3, 0));
-	const over = []; for (const x of [3.2, 4, 4.5, 5, 5.8]) for (const z of [18.2, 19, 19.5, 20, 20.8]) over.push([x, 10, z]);
-	blind('Blue cannot see the ceiling over the watcher', 38, [1.3, 8.7, 1.3, 12.5], 1, over); blind('Blue cannot see behind Red\'s watcher from the front', 38, [1.3, 8.7, 1.3, 12.5], 1, wall(13, 22, 3, 0)); sees('Red can see the ceiling', 38, [10.3, 17.7, 1.3, 9.7], 1, over);
-	blind('from over the water, Red cannot see where the light ends', 39, [10.3, 17.7, 15.3, 22.7], 1, wall(1, 2.9, 0, 1.2)); blind('a robot in the final room cannot see into the cage from Red\'s side', 40, [10.3, 17.7, 1.3, 12.7], 1, wall(1, 1, 3, 0)); sees('but Blue can', 40, [5.3, 8.7, 1.3, 12.7], 1, wall(1, 1, 3, 0));
-}
-{ // the plain moves that must not be enough
-	const lose = (name, i, f) => { const G = game(COOP[i], 2); G.run(.3); let why = ''; try { why = f(G, G.P[0], G.P[1], G.S) || ''; } catch (e) { why = e.stack || e; } check('2 Players ' + (i + 1) + ': ' + name, !G.S.winT && !why, why); }, zapped = (G, S) => { const z = [0, 0]; const was = G.run; G.run = (s, each) => was(s, () => { for (const e of S.events) if (e.t === 'zap') z[e.i]++; S.events.length = 0; return each && each(); }); return z; };
-	lose('one robot alone cannot press both buttons', 21, (G, a, b, S) => { G.walk(a, 3.6, 4.5); G.walk(a, 27.3, 4.5, 8); G.run(.2); return S.on.green && S.on.green2 ? 'both down' : ''; });
-	lose('running from the button to the light is too slow', 23, (G, a, b, S) => { G.walk(a, 3.4, 4.2); G.walk(a, 3.5, 21.2, 6); return S.on.green ? 'still down' : ''; });
-	for (const [what, red, blue] of [['no short cut', 0, 0], ['Red\'s short cut', 1, 0], ['Blue\'s short cut', 0, 1]]) lose(what + ' is not enough', 24, (G, a, b, S) => {
-		G.walk(b, 13.5, 30.5); if (red) { G.walk(b, 12, 23.5); need(G.shoot(b, 0, [1, 2.5, 24]), 'r1'); G.walk(b, 12, 35); need(G.shoot(b, 1, [1, 2.5, 36.5]), 'r2'); G.walk(b, 13.5, 30.5); } if (blue) { G.walk(a, 4, 7); need(G.shoot(a, 0, [1, 2.5, 4.5]), 'b1'); G.walk(a, 8, 11); G.walk(a, 8, 15); G.walk(a, 5, 20); need(G.shoot(a, 1, [1, 2.5, 20.5]), 'b2'); need(G.enter(a, 'b2'), 'back'); }
-		G.walk(a, 2.9, 5); if (blue) G.enter(a, 'b1'); else { G.walk(a, 7.3, 12.6); G.walk(a, 7.3, 14.4); } G.walk(a, 2.9, 22); if (red) { G.enter(a, 'r1'); } else { G.walk(a, 7.3, 30.6); G.walk(a, 7.3, 32.4); } G.walk(a, 3.5, 42, 4); return a.p[2] > 41 ? 'got through' : ''; });
-	for (const [what, keep, jump] of [['light all the way, the bars stay shut', true, true], ['heavy all the way, the water is too wide', false, true]]) lose(what, 30, (G, a, b, S) => { if (keep) G.walk(b, 10.5, 4.5); for (const at of [7.7, 7.9, 8.2, 8.5]) { G.walk(a, 3.5, 4); let up = false, far = 0; G.until(() => { if (!up && a.p[2] > at) a.in.jump = up = true; G.push(a, 3.5, 60); far = Math.max(far, a.p[2]); return up && (a.p[2] < 5 || a.p[2] > 17); }, 6); G.stop(a); if (far > 16.8) return 'got across'; G.run(.5); } return ''; });
-	const drop = (G, a, b, S, fall, fly) => { G.walk(a, 4.6, 6.4); need(G.shoot(a, 0, [2, 9.5, 1]), 'high wall'); need(G.shoot(a, 1, [5.5, 1, 4.6]), 'floor'); G.walk(b, 11.5, fall ? 5.5 : 7); a.p = [5.5, 10.9, 1.8]; a.v = [0, 0, 0]; G.run(.2); G.until(() => { G.push(a, 5.5, 4.5); return a.p[2] < 2 && a.p[1] < 10 && a.p[1] > 6 && a.v[2] > 4; }, 4); G.stop(a); let far = 0; G.until(() => { G.push(b, 11.5, fly ? 5.5 : 7); far = Math.max(far, a.p[2]); return a.ground || a.p[2] < 5 && far > 6; }, 5); return a.p[2] > 22.8 ? 'got over' : ''; };
-	lose('falling and flying light is not enough', 31, (G, a, b, S) => drop(G, a, b, S, true, true)); lose('falling and flying heavy is not enough', 31, (G, a, b, S) => drop(G, a, b, S, false, false));
-	lose('nor is a moon jump off the steps', 31, (G, a, b, S) => { G.walk(b, 11.5, 5.5); for (const [x, y] of [[11.5, 4.9], [8.5, 7.9], [5.5, 10.9]]) for (const at of [2.7, 3, 3.2]) { a.p = [x, y, 1.4]; a.v = [0, 0, 0]; G.run(.3); let up = false; G.until(() => { if (!up && a.p[2] > at) a.in.jump = up = true; G.push(a, x, 60); return a.p[2] > 4 && a.ground || a.p[2] > 23; }, 7); G.stop(a); if (a.p[2] > 22.5) return 'got over from ' + [x, y, at]; G.run(1); } return ''; });
-	lose('without the box the watcher sees them', 37, (G, a, b, S) => { const z = zapped(G, S); G.walk(a, 1.5, 6.5); G.walk(a, 4.5, 7, 2); G.walk(a, 4.5, 21, 4); return z[0] ? '' : 'not seen'; });
-	lose('nor can the second one come along later', 37, (G, a, b, S) => { const z = zapped(G, S), x = S.boxes[0]; G.walk(b, 7.4, 3.2); need(G.grab(b, x), 'grab'); G.walk(b, 7.4, 6.6); b.yaw = Math.PI; b.pitch = -.12; G.walk(b, 4.5, 7.4); G.walk(b, 4.5, 18.7); G.walk(b, 7.3, 19.4); G.walk(a, 1.5, 6.5); G.walk(a, 4.5, 7, 2); G.walk(a, 4.5, 21, 4); return z[1] ? 'Red was seen' : z[0] ? '' : 'not seen'; });
-	lose('neither watcher lets anyone past in the dark', 39, (G, a, b, S) => { const z = zapped(G, S); a.p = [1.5, 1.8, 16.5]; b.p = [17.5, 1.8, 16.5]; G.run(1); if (z[0] || z[1]) return 'seen in the corner'; G.until(() => { G.push(a, 4, 24); G.push(b, 15, 24); return z[0] && z[1]; }, 4); return z[0] && z[1] ? '' : 'not seen'; });
-	lose('nobody rides past the watcher without the box', 40, (G, a, b, S) => { const z = zapped(G, S); a.p = [7, 1.8, 20]; G.run(.1); need(G.shoot(a, 0, [15.5, 1, 17.5]), 'where they end'); need(G.shoot(a, 1, [9.5, 2, 15]), 'out over the water'); G.until(() => { G.push(a, 9.5, 18.6); return a.riding; }, 3); G.stop(a); G.run(6, () => z[0] > 0); return z[0] ? '' : 'not seen'; });
-	lose('light all the way, the bars stay shut', 40, (G, a, b, S) => { a.p = [16.5, 1.8, 41.5]; b.p = [7.5, 1.8, 42]; G.run(.3); need(S.on.moon, 'moon'); let up = false; G.until(() => { if (!up) b.in.jump = up = true; G.push(b, 7.5, 60); return up && b.ground; }, 4); return b.p[2] > 45.5 ? 'got in' : ''; });
-}
-never('2 Players 19: needs the light', COOP[18], 2, [0, 1], 10, 3, 20);
-can('2 Players 19: one pair of portals takes both across', COOP[18], 2, [1], 10, 3, 15);
-const own20 = x => also(COOP[19], b => { b.fill(10, 3, 7, 10, 3, 7, PB.DARK); /* the bomb fills that hole */ for (let i = x; i < x + 10; i++) for (let y = 3; y < 10; y++) for (let z = 0; z < 27; z++) if (b.room.grid[i + 21 * (y + 11 * z)] === PB.WHITE) b.fill(i, y, z, i, y, z, PB.DARK); });
-never('2 Players 20: Blue cannot get over from their own side', own20(11), 2, [0], 7, 3, 18);
-never('2 Players 20: Red cannot get over from their own side', own20(0), 2, [1], 13, 3, 18);
-can('2 Players 20: Red gets Blue across', COOP[19], 2, [0, 1], 7, 3, 18, 0);
-never('2 Players 20: Blue needs to be let out', COOP[19], 2, [0, 1], 3, 3, 24);
-never('2 Players 20: Red needs to be let out', COOP[19], 2, [0, 1], 17, 3, 24);
-never('2 Players 21: the first gate needs two buttons', COOP[20], 2, [0, 1], 12, 1, 12);
-/* Rooms where a gate or a friend stands in the way: with that gate gone, the next step still isn't free. */
-const without = (def, ch) => Object.assign({}, def, { build(b) { def.build(b); b.room.gates = b.room.gates.filter(g => !g.ch.includes(ch)); } });
-const from = (def, ...at) => Object.assign({}, def, { build(b) { def.build(b); at.forEach((p, i) => { if (p) b.room.starts[def.swap ? 1 - i : i].p = [p[0] + .5, p[1], p[2] + .5]; }); } });
 never('1 Player 18: from the pad room, only the flight reaches the exit', from(SOLO[17], [13, 3, 6]), 1, [0], 14, 3, 18);
-never('2 Players 13: with the bars up, Red alone cannot fetch Blue', without(COOP[12], 'green'), 2, [1], 3, 1, 4);
-never('2 Players 13: with the bars up, Blue needs the mirror', without(COOP[12], 'green'), 2, [0, 1], 11, 2, 4, 0, { mirrors: 0 });
-can('2 Players 13: with the bars up, the mirror is enough', without(COOP[12], 'green'), 2, [0, 1], 11, 2, 4, 0);
-never('2 Players 18: past the dark gate, Red still needs Blue\'s mirror', from(COOP[17], null, [12, 3, 10]), 2, [0, 1], 11, 3, 21);
-can('2 Players 18: from the ledge, Blue gets Red across', from(COOP[17], [4, 8, 10], [12, 3, 10]), 2, [0, 1], 11, 3, 21, 1);
-never('2 Players 18: from the ledge, Blue still needs the fall', from(COOP[17], [4, 8, 10], [12, 3, 10]), 2, [0, 1], 4, 3, 31);
-
 never('1 Player 20: with the button held, the exit still needs the light blocked', without(SOLO[19], 'green'), 1, [0], 3, 1, 22);
-never('2 Players 21: with the first gate open, Blue still needs the second', without(COOP[20], 'green'), 2, [0, 1], 4, 1, 17);
-can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18], 'orange'), 2, [0, 1], 10, 7, 24);
 
 /* ---------- the purple light stops exactly where a box makes it safe ---------- */
 { const G = game(SOLO[36], 1), S = G.S, p = G.P[0], x = S.boxes[0], w = S.watchers[0], wrong = []; let hid = 0; x.p = [4.9, 1.46, 13]; for (const low of [false, true]) for (let z = 6; z < 20; z += .37) for (let q = 3.1; q < 5.95; q += .23) {
@@ -409,38 +150,10 @@ can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18
 	S.events.length = 0; w.look = 0; w.who = null; const at = p.p.slice(); S.step(1e-4); if (dark) hid++; if (dark === (w.who === p)) wrong.push(at.map(v => v.toFixed(1)).join()); }
 check('behind a box the purple light is gone exactly where the watcher cannot see you', hid > 20 && !wrong.length, `${hid} hidden, wrong at ${wrong.slice(0, 6).join(' | ')}`); }
 
-/* ---------- nobody has to aim the mouse exactly ---------- */
-{ const lost = []; for (const [x, to, one, two] of [[10.4, 11.9, 10.6, 8.4], [12.6, 11.1, 12.4, 6.6], [11, 12, 12.4, 8.4], [12.6, 11.5, 11.5, 6.6]]) {
-	const G = game(COOP[34], 2), S = G.S, [a, b] = G.P, m = S.boxes[0], say = why => lost.push(`from ${x} toward ${to}, portals at ${one} and ${two}: ${why}`); G.run(.2); b.p = [x, 1.8, 6.6]; m.p = [x, 1.4, 7.8]; if (!G.grab(b, m)) { say('no grab'); continue; } G.face(b, [to, 1.4, 10]); G.run(.5); G.put(b);
-	if (!G.until(() => S.on.green, 7)) { say('missed the hole'); continue; } a.p = [3.5, 1.8, 20]; G.shoot(a, 0, [one, 2, 26]); G.shoot(a, 1, [two, 2, 26]); if (!G.until(() => S.on.purple, 14)) say('missed the button'); }
-check('2 Players 35: a mouse set down roughly in line finds the hole, the portals and the button', !lost.length, lost.join('; ')); }
-
-/* ---------- both robots get to do things ---------- */
-// In some rooms only one robot needs its portals and the other mostly waits. That should be Blue about as often as Red.
-{ const only = [[], []]; COOP.forEach((def, i) => { const k = made[i]; if (k && k[0] !== k[1]) only[k[0] ? 0 : 1].push(i + 1); }); check('Blue and Red wait for each other about equally often', Math.abs(only[0].length - only[1].length) < 4, `only Blue makes portals in ${only[0].join(', ')}; only Red in ${only[1].join(', ')}`); }
-
-/* ---------- every button shows what it works ---------- */
-{ const lost = []; for (const [m, list] of [SOLO, COOP].entries()) list.forEach((def, i) => { const S = PB.Sim(def, m + 1); for (const w of PB.wires(S)) if (!w.path) lost.push(`${m + 1}P ${i + 1} ${w.s.ch}`); for (const b of [...S.buttons, ...S.receivers]) if (b.ch !== 'moon' && !S.gates.some(g => g.ch.includes(b.ch)) && !(S.bomb && S.bomb.by === b.ch)) lost.push(`${m + 1}P ${i + 1} ${b.ch} works nothing`); }); check('every button and target has a line to each thing it works, behind glass too', !lost.length, lost.join('; ')); }
-
-/* ---------- water stays where it is ---------- */
-const wet = [SOLO, COOP].flatMap((set, m) => set.map((def, i) => ({ def, n: m + 1, name: `${m + 1} Player${m ? 's' : ''} ${i + 1}`, S: PB.Sim(def, m + 1) }))), sides = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
-{ const runs = []; for (const { S, name } of wet) for (let y = 0; y < S.H; y++) for (let z = 0; z < S.D; z++) for (let x = 0; x < S.W; x++) if (S.cell(x, y, z) === PB.WATER) { if (S.cell(x, y - 1, z) === PB.AIR) runs.push(name + ' below ' + [x, y, z]); for (const n of sides) if (S.cell(x + n[0], y, z + n[2]) === PB.AIR && !S.panes.some(q => [x + .5 + n[0] * .5, y + .8, z + .5 + n[2] * .5].every((v, i) => q.a[i] - 1e-6 <= v && v <= q.b[i] + 1e-6))) runs.push(name + ' beside ' + [x, y, z]); } check('no water stands open: a wall or a glass sheet holds it in', !runs.length, runs.slice(0, 5).join('; ')); }
-for (const { def, n, name, S: T } of wet) if (T.panes.length) {
-	const q = T.panes[Math.floor(T.panes.length / 2)], mid = PB.v.mul(PB.v.add(q.a, q.b), .5), G = game(def, n), p = G.P[0], out = d => [mid[0] + q.n[0] * d, mid[2] + q.n[2] * d], gap = () => (p.p[0] - mid[0]) * q.n[0] + (p.p[2] - mid[2]) * q.n[2], dry = () => !G.S.events.some(e => e.t === 'splash');
-	G.run(.3); const put = () => { const [x, z] = out(1.4); p.p = [x, q.a[1] + p.h[1], z]; p.v = [0, 0, 0]; G.S.events.length = 0; G.run(.2); };
-	put(); G.until(() => { G.push(p, ...out(-2)); return false; }, 1.2); check(name + ': a robot cannot walk into the water through the glass', dry() && gap() > .3, 'gap ' + gap().toFixed(2));
-	put(); p.in.crouch = true; G.until(() => { G.push(p, ...out(-2)); return false; }, 1.8); check(name + ': or crawl', dry() && gap() > .3, 'gap ' + gap().toFixed(2)); p.in.crouch = false; G.run(.4);
-	put(); G.until(() => { if (gap() < 1.1 && p.ground) p.in.jump = true; G.push(p, ...out(-2)); return !dry(); }, 2.5); check(name + ': but it can hop over it into the water', !dry(), 'at ' + G.at(p));
-}
-const rim = def => also(def, b => { const { W, H, D, grid } = b.room, at = (x, y, z) => x + W * (y + H * z), edge = []; for (let i = 0; i < grid.length; i++) if (grid[i] === PB.WATER) { const x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H); if (sides.some(n => grid[at(x + n[0], y, z + n[2])] === PB.AIR)) edge.push(i); } for (const i of edge) grid[i] = PB.GLASS; }); // the glass as something to stand on, and a little higher than it is
-const places = (def, n) => { reach(def, n, n > 1 ? [0, 1] : [0]); const { at, nodes } = reach.last; return new Set(at.flatMap((q, k) => [...q].map(i => k + ': ' + nodes[i]))); };
-for (const { def, n, name, S } of wet) if (S.panes.length) for (const [where, d] of [['from the start', def], ...[1.5, 2.5].map(k => { const q = S.panes[Math.floor(S.panes.length / 2)], c = [0, 1, 2].map(i => Math.floor(q.a[i] + .05 + q.n[i] * k)); c[1] = q.a[1]; return ['from beside the glass, ' + c, from(def, ...[c, c].slice(0, n))]; })]) {
-	const was = places(d, n), now = [...places(rim(d), n)], more = now.filter(q => !was.has(q)), on = more.filter(q => { const [x, y, z] = q.split(': ')[1].split(',').map(Number); return S.cell(x, y - 1, z) === PB.WATER; });
-	check(`${name}: standing on the glass gets a robot nowhere new, ${where}`, more.length === on.length, more.filter(q => !on.includes(q)).slice(0, 6).join('; ')); if (where !== 'from the start') check(`${name}: (and this check does climb onto it, ${where})`, on.length > 0);
-}
+lines(SOLO, 1); water(SOLO, 1);
 
 /* ---------- marks and crouching ---------- */
-for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def, n).R.marks) { // shot anywhere near a mark, a portal lands on it
+for (const [def, n] of [[SOLO[4], 1], [co('Pass the light'), 2]]) for (const m of PB.Sim(def, n).R.marks) { // shot anywhere near a mark, a portal lands on it
 	const S = PB.Sim(def, n), r = PB.v.cross([0, 1, 0], m.n); let ok = true;
 	for (const u of [-.7, 0, .7]) for (const w of [-1, 0, 1]) { const q = S.settle(PB.v.add(PB.v.add(m.c, PB.v.mul(r, u)), [0, w, 0]), m.n, [0, 0, 1], null); if (!q || len(sub(q.c, m.c)) > 1e-6) ok = false; }
 	check(def.name + ': a portal clicks onto the ' + m.kind + ' mark', ok);
@@ -469,24 +182,15 @@ for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def,
 /* ---------- the bomb ---------- */
 {
 	const idle = (def, n, s) => { const S = PB.Sim(def, n), seen = []; for (let i = 0; i < s * 60 && !S.blown; i++) { S.events.length = 0; S.step(1 / 60); seen.push(...S.events.map(e => e.t)); } return { S, seen }; };
-	for (const [i, def] of COOP.entries()) if (i === 19) { const { S, seen } = idle(def, 2, 60); check('a bomb that starts by itself goes off when its time is up', S.blown > 0 && Math.abs(S.time - S.bomb.all) < .1 && seen.filter(t => t === 'tick').length === S.bomb.all - 1 && seen.filter(t => t === 'boom').length === 1, 'after ' + S.time.toFixed(1) + ' s'); check('it throws the robots about', S.players.every(p => len(p.v) > 5)); const at = S.players.map(p => p.p.slice()); for (let k = 0; k < 120; k++) S.step(1 / 60); check('and nobody can finish after that', S.players.every((p, k) => len(sub(p.p, at[k])) > 1) && !S.winT && !S.players.some(p => S.hard(S.cell(...p.p.map(Math.floor))))); }
-	for (const [def, n, how] of [[SOLO[18], 1, 'a button'], [SOLO[19], 1, 'being lifted'], [COOP[18], 2, 'the light'], [COOP[20], 2, 'being lifted']]) check(def.name + ': the bomb waits for ' + how, !idle(def, n, 30).S.bomb.on);
+	for (const def of [co('You do mine, I do yours')]) { const { S, seen } = idle(def, 2, 60); check('a bomb that starts by itself goes off when its time is up', S.blown > 0 && Math.abs(S.time - S.bomb.all) < .1 && seen.filter(t => t === 'tick').length === S.bomb.all - 1 && seen.filter(t => t === 'boom').length === 1, 'after ' + S.time.toFixed(1) + ' s'); check('it throws the robots about', S.players.every(p => len(p.v) > 5)); const at = S.players.map(p => p.p.slice()); for (let k = 0; k < 120; k++) S.step(1 / 60); check('and nobody can finish after that', S.players.every((p, k) => len(sub(p.p, at[k])) > 1) && !S.winT && !S.players.some(p => S.hard(S.cell(...p.p.map(Math.floor))))); }
+	for (const [def, n, how] of [[SOLO[18], 1, 'a button'], [SOLO[19], 1, 'being lifted'], [co('Light the fuse'), 2, 'the light'], [co('Hot potato'), 2, 'being lifted']]) check(def.name + ': the bomb waits for ' + how, !idle(def, n, 30).S.bomb.on);
 	const G = game(SOLO[19], 1), S = G.S; G.run(.3); G.walk(G.P[0], 14, 4.2); G.grab(G.P[0], S.boxes[0]); check('lifting it starts it', S.bomb.on); G.run(3); G.P[0].p = [3.5, 1.8, 22.5]; G.run(.3); const left = S.bomb.left; G.run(3); check('getting home stops it', S.winT > 0 && S.bomb.left === left && !S.blown);
 	const C = game(SOLO[18], 1), q = C.P[0]; C.S.boxes[0].p = [15.5, 9.6, 2.5]; C.run(.4); q.p = [2.5, 1.8, 8.4]; q.in.crouch = true; C.run(.3); for (const [x, z] of [[2.5, 10.5], [16.5, 10.5], [16.5, 12.5], [2.5, 12.5], [2.5, 15.9]]) C.walk(q, x, z, 8); q.in.crouch = false; C.walk(q, 15.5, 17.8); C.walk(q, 15.5, 21.5); check('1 Player 19: after the button, the crawl takes too long', C.S.bomb.on && C.S.blown > 0 && !C.S.winT);
-	const W = game(COOP[20], 2), x = W.S.boxes[0]; W.run(.2); x.p = [8.5, 4.4, 12.5]; x.v = [0, 0, 0]; W.walk(W.P[0], 7, 12.5); W.run(.3); W.face(W.P[0], x.p); W.P[0].in.jump = true; W.run(.3); check('2 Players 21: a bomb that lands in the window can be taken out with a jump', W.grab(W.P[0], x), 'bomb at ' + x.p.map(v => v.toFixed(1)));
+	const W = game(co('Hot potato'), 2), x = W.S.boxes[0]; W.run(.2); x.p = [8.5, 4.4, 12.5]; x.v = [0, 0, 0]; W.walk(W.P[0], 7, 12.5); W.run(.3); W.face(W.P[0], x.p); W.P[0].in.jump = true; W.run(.3); check('Hot potato: a bomb that lands in the window can be taken out with a jump', W.grab(W.P[0], x), 'bomb at ' + x.p.map(v => v.toFixed(1)));
 }
 
 /* ---------- the Sweeper ---------- */
-for (const [list, n, mode] of [[SOLO, 1, '1 Player '], [COOP, 2, '2 Players ']]) {
-	const slow = [], stuck = [];
-	list.forEach((def, i) => {
-		let S = PB.Sim(def, n, true), t = 0; while (!S.caught && t < 60) { S.step(1 / 60); t += 1 / 60; } if (!S.caught || t < 6) slow.push(i + 1 + ' (' + t.toFixed(0) + ' s)'); // long enough to get going, but it does come
-		// robots that wander, jump and shoot about for a while: the Sweeper never ends up inside a wall
-		S = PB.Sim(def, n, true); let r = 7 + i; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
-		for (let k = 0; k < 60 * 20 && !S.caught; k++) { for (const p of S.players) { if (k % 30 === 0) { p.in.mx = rnd() * 2 - 1; p.in.mz = rnd() * 2 - 1; p.yaw = rnd() * 7; p.pitch = rnd() * 2 - 1; } if (rnd() < .02) p.in.jump = true; if (rnd() < .03) p.in[rnd() < .5 ? 'one' : 'two'] = true; } S.step(1 / 60); if (S.hard(S.cell(...S.sweeper.p.map(Math.floor)))) { stuck.push(i + 1 + ' at ' + S.sweeper.p.map(v => v.toFixed(2)) + ' ' + JSON.stringify(S.sweeper.path)); break; } }
-	});
-	check(mode + 'rooms: the Sweeper reaches a robot that stands still, everywhere', !slow.length, slow.join(', ')); check(mode + 'rooms: the Sweeper stays out of the walls', !stuck.length, stuck.join(', '));
-}
+sweeps(SOLO, 1, '1 Player ');
 {
 	const S = PB.Sim(SOLO[0], 1, true); while (!S.caught) S.step(1 / 60); const at = S.time; for (let i = 0; i < 60; i++) S.step(1 / 60); check('being caught stops the room', S.time === at && !S.winT); S.setExpert(false); check('no Sweeper without expert mode', !S.sweeper && !PB.Sim(SOLO[0], 1).sweeper);
 }
@@ -501,22 +205,13 @@ for (const [list, n, mode] of [[SOLO, 1, '1 Player '], [COOP, 2, '2 Players ']])
 	const E = lab(2, [on[0], far[1], on[2]], ['b', on]); E.S.sweeper.wake = 3; check('the Sweeper sweeps up nothing while it is asleep', E.go() === '', E.seen);
 }
 
-// Expert mode can be won too: the same plays with the Sweeper awake, by robots that lead it off when it gets close.
-// [how close it may come, how far they lead it off, how long they wait first]. Two rooms have their own play: a robot leads the Sweeper into a corner, jumps over it and has a while to itself.
-const CARE = { '2 Players 7': [1.5, 4, 10], '2 Players 9': [1.5, 4, 0], '2 Players 15': [1.5, 4, 0], '1 Player 19': [1.5, 4, 28], '2 Players 19': [1.5, 4, 5], '2 Players 20': [1.3, 4, 8], '2 Players 21': [1.5, 6, 0], '1 Player 21': [1.3, 4, 12], '1 Player 24': [1.6, 6, 30], '2 Players 8': [1.3, 4, 12], '1 Player 28': [1.3, 4, 5], '1 Player 30': [1.3, 4, 5], '1 Player 31': [1.3, 4, 5], '1 Player 36': [2, 4, 12], '1 Player 40': [1.3, 4, 5], '2 Players 24': [1.7, 8, 20], '2 Players 25': [2.4, 8, 20], '2 Players 28': [1.7, 4, 20], '2 Players 30': [1.7, 6, 0], '2 Players 31': [1.7, 4, 12], '2 Players 37': [1.5, 4, 8], '2 Players 36': [1.7, 4, 3], '2 Players 40': [1.7, 8, 0] };
+const CARE = { 'Mind the button': [1.5, 4, 28], 'Tick tock': [1.3, 4, 12], 'On the fly': [1.6, 6, 30], 'Let go': [1.3, 4, 5], 'Giant leap': [1.3, 4, 5], 'Forget something?': [1.3, 4, 5], 'Mouse maze': [2, 4, 12], 'Final exam': [1.3, 4, 5] };
 const LED = {};
-LED['1 Player 20'] = tryIt((G, p, S) => { const close = d => G.until(() => len(sub(p.p, S.sweeper.p)) < d, 30);
+LED['Heavy and ticking'] = tryIt((G, p, S) => { const close = d => G.until(() => len(sub(p.p, S.sweeper.p)) < d, 30);
 	need(G.shoot(p, 0, [12.5, 2, 1]), 'near wall'); G.walk(p, 16.8, 1.6); close(1.7); G.walk(p, 13.7, 1.7, 3, true); G.until(() => p.ground, 1); need(G.grab(p, S.boxes[0]), 'lift'); G.walk(p, 9, 7.4); G.face(p, [3, 1.8, 7.8]); G.run(.3); G.walk(p, 3.5, 7.8); G.face(p, [3.5, 1.6, 4]); G.run(.4); G.walk(p, 3.5, 4.2); G.face(p, [3.5, 1.4, 2.5]); G.run(.4); G.put(p); G.run(.3); need(S.on.green, 'on the button');
 	G.walk(p, 2, 8.4); close(2.2); G.walk(p, 4, 9.4, 1); G.walk(p, 7, 8.6, 1.5, true); G.walk(p, 14.5, 8.6); G.walk(p, 14.5, 13); need(p.p[2] > 12, 'in'); need(G.shoot(p, 1, [4, 2, 12]) || (G.walk(p, 12, 14.5), G.shoot(p, 1, [4, 2, 12])), 'inside wall'); G.walk(p, 16.5, 18.8); close(2.4);
 	G.walk(p, 13, 19.2, 1.2, true); G.walk(p, 4, 14); need(G.enter(p, 'r'), 'back out'); G.walk(p, 8, 8.2); G.walk(p, 3.5, 7.5); G.walk(p, 3.5, 4.4); need(G.grab(p, S.boxes[0]), 'take it back'); G.walk(p, 3.5, 8.2); G.face(p, [9, 1.8, 8.2]); G.run(.3); G.walk(p, 9, 8.2); G.walk(p, 12.5, 2.8); G.face(p, [12.5, 2.4, 1]); G.run(.4); need(G.enter(p, 'b'), 'in with it');
 	G.walk(p, 5.5, 14.2); G.face(p, [5.5, 1.4, 15.5]); G.run(.5); G.put(p); G.run(.4); need(!S.on.orange, 'in the light ' + S.boxes[0].p); G.walk(p, 3.5, 14.2); G.until(() => { if (p.ground && Math.abs(p.p[2] - 14.6) < .2) p.in.jump = true; return G.push(p, 3.5, 18) < .2; }, 4); G.walk(p, 3.5, 22.5); });
-LED['2 Players 13'] = tryIt((G, a, b, S) => {
-	G.walk(a, 3.5, 7.6); G.walk(b, 12.4, 3.5); G.until(() => len(sub(b.p, S.sweeper.p)) < 1.5, 25); G.walk(b, 8.4, 5, 3, true); G.walk(b, 6.5, 6.2); /* right over the Sweeper */ G.walk(b, 6.5, 7.5); b.in.crouch = true; G.run(.35);
-	need(G.bank(a, 0, [8, 3.5, 3], [2, 12]), 'over Red'); need(G.shoot(a, 1, [4, 2, 4]), 'own wall'); need(G.enter(a, 'b2'), 'a out'); b.in.crouch = false; G.walk(a, 8, 4.4); G.walk(b, 6.5, 5.6, 1); G.run(4, () => { const u = G.push(a, 11.5, 4), w = G.push(b, 11.5, 6); return u + w < .3; }); });
-for (const [m, list] of [SOLO, COOP].entries()) {
-	const lost = []; list.forEach((def, i) => { const room = (m ? '2 Players ' : '1 Player ') + (i + 1), own = LED[room], [near, wait, first] = CARE[room] || [2, 8, 0], G = game(def, m + 1, true, own ? [0, 0] : [near, wait]); let why = ''; try { G.run(.3 + first); why = (own || plays[m][i])(G, ...G.P, G.S) || ''; if (!G.S.caught) G.run(.2); } catch (e) { why = e.stack || e; } if (!G.S.winT) lost.push(i + 1 + ' (' + why + ')'); });
-	check((m ? '2 Players' : '1 Player') + ' rooms: every one can be finished with the Sweeper about', !lost.length, lost.join(', '));
-}
+expert(SOLO, 1, '1 Player ', plays, CARE, LED);
 
-console.log(bad ? bad + ' failed' : 'all good');
-process.exit(bad ? 1 : 0);
+done();

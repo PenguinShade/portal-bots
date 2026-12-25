@@ -1,7 +1,7 @@
 {
 	"private": true,
 	"scripts": {
-		"test": "node test/play-rooms.js && node test/play-rooms-3d.js",
+		"test": "node test/play-rooms.js && node test/play-rooms-3d.js && node test/coop-3d.js",
 		"test:gallery": "node test/screens-3d.mjs",
 		"test:speed": "node test/speed-3d.mjs"
 	},

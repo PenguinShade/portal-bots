@@ -362,7 +362,8 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	/* ---------- watchers ---------- */
 	// What stops a watcher's light: a box, carried or not, or a robot. It counts as tall enough to cover the eye, so what is safe is exactly what the purple light doesn't reach (view.js draws it from this).
 	S.shades = w => [...S.boxes.filter(b => b.pop <= 0), ...whole()].filter(q => q.p[1] - q.h[1] < w.eye[1] + .5 && q.p[1] + q.h[1] > w.eye[1] - .35 && dot(sub(q.p, w.p), w.d) > 0).map(q => { const a = sub(q.p, q.h), b = add(q.p, q.h); a[1] = Math.min(a[1], q.held || q.player ? w.p[1] : a[1]); b[1] = Math.max(b[1], w.eye[1] + .25); return { q, a, b }; });
-	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && !S.shades(w).some(({ q, a, b }) => q !== p && rayBox(w.eye, d, a, b, l) < l); };
+	// A friend hides you only from a step ahead of you: two robots that stand inside each other don't hide each other.
+	const seesPast = (w, p) => { const to = sub(p.p, w.eye), l = len(to), d = norm(to); return cast(w.eye, d, l, opaque).t > l - .05 && !S.shades(w).some(({ q, a, b }) => q !== p && !(q.player && dot(sub(p.p, q.p), w.d) < .4) && rayBox(w.eye, d, a, b, l) < l); };
 	S.inLane = (w, p) => { const d = sub(p.p, w.p), t = dot(d, w.d), side = dot(d, [w.d[2], 0, -w.d[0]]); return t > .2 && t < 40 && Math.abs(side) < LANE + p.h[0] * .5 && p.p[1] - p.h[1] - w.p[1] < 2 && p.p[1] + p.h[1] - w.p[1] > .1; };
 	function blowUp(q, by, d) { ev('zap', { p: q.p.slice(), i: q.i, by, d, yaw: q.yaw }); if (q.hold) drop(q); q.out = OUT; q.v = [0, 0, 0]; q.ground = q.done = false; }
 	S.blowUp = blowUp;
@@ -493,7 +494,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 			p.walk += Math.hypot(p.v[0], p.v[2]) * dt; p.coyote = .1;
 		} else {
 			p.coyote -= dt;
-			if (m > .05) { const w = norm(wish), cur = p.v[0] * w[0] + p.v[2] * w[2], a = clamp(pace * m - cur, 0, AIR_ACC * dt); p.v[0] += w[0] * a; p.v[2] += w[2] * a; }
+			if (m > .05) { const w = norm(wish), cur = p.v[0] * w[0] + p.v[2] * w[2], a = clamp(pace * m - cur, 0, AIR_ACC * dt); const most = Math.max(RUN, Math.hypot(p.v[0], p.v[2])); p.v[0] += w[0] * a; p.v[2] += w[2] * a; const now = Math.hypot(p.v[0], p.v[2]); if (now > most) { p.v[0] *= most / now; p.v[2] *= most / now; } } // steering in the air turns you, but never makes you faster: no speed out of leaning on a wall
 			else if (Math.hypot(p.v[0], p.v[2]) < RUN + .5) { const f = Math.exp(-dt * 3.5); p.v[0] *= f; p.v[2] *= f; } // stick let go: settle, unless flung
 			// Falling fast toward a floor portal: a gentle pull to the middle, so a loop stays a loop.
 			if (p.v[1] < -6) for (const k in S.portals) {
@@ -677,7 +678,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		for (const g of S.gates) {
 			let want = g.ch.every(c => on[c]); if (g.inv) want = !want;
 			if (want !== g.want) { g.want = want; ev(want ? 'gate' : 'shut', { p: mul(add(g.a, g.b), .5) }); }
-			if (want) g.open = Math.min(1, g.open + dt * 3); else if (!live.some(b => bodyIn(b, g.a, g.b, .05))) g.open = Math.max(0, g.open - dt * 3);
+			if (want) g.open = Math.min(1, g.open + dt * 3); else if (!live.some(b => bodyIn(b, g.a, g.b, b.player ? .05 : -.01))) g.open = Math.max(0, g.open - dt * 3);
 		}
 		for (const s of S.stars) if (!s.got) for (const p of whole()) if (Math.hypot(p.p[0] - s.p[0], p.p[2] - s.p[2]) < .9 && Math.abs(p.p[1] - s.p[1]) < 1.3) { s.got = true; S.got++; ev('star', { p: s.p }); break; }
 		for (const p of S.players) p.done = !p.out && R.exits.some(e => (e.who == null || p.who == null || e.who === p.who) && Math.hypot(p.p[0] - e.p[0], p.p[2] - e.p[2]) < .85 && p.p[1] - p.h[1] - e.p[1] < .8 && p.p[1] - p.h[1] - e.p[1] > -.2);
