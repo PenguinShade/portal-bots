@@ -106,7 +106,7 @@
 	body.touch .cards { gap: 14px; flex-wrap: nowrap; width: 100%; }
 	body.touch .card { flex: 1 1 0; min-width: 0; max-width: 460px; padding: 12px 10px; }
 	body.touch .rooms { gap: 4px; }
-	body.touch .rooms i, body.touch .rooms em { height: 40px; line-height: 36px; } .rooms em { grid-column: span 2; color: var(--sun); } .rooms i:nth-child(21) ~ em { grid-column: auto; font-size: 11px; letter-spacing: -.3px; }
+	body.touch .rooms i, body.touch .rooms em { height: 40px; line-height: 36px; } .rooms em { grid-column: span 2; color: var(--sun); } .rooms i:nth-child(21) ~ em { grid-column: auto; min-width: 0; font-size: 11px; letter-spacing: -.3px; }
 	body.touch .list { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 	body.touch .row { min-height: 44px; align-items: center; font-size: 15px; gap: 8px; }
 	body.touch .row.sel { border-color: transparent; background: #283248e8; }
