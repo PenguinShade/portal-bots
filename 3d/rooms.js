@@ -173,7 +173,7 @@ const SOLO = [
 	// 25 to 28: bubbles
 	{ name: 'Bubble ride', teach: 'bubbles', hint: 'Bubbles go in one portal and come out of the other, just as you do.', size: [13, 9, 26], build(b) {
 		b.fill(1, 0, 9, 11, 0, 18, WATER).vent(0, 2, 5, [1, 0, 0]).fill(12, 1, 3, 12, 4, 7, WHITE).fill(1, 1, 0, 11, 4, 0, WHITE);
-		b.start(6, 1, 7, FWD).exit(4, 1, 22);
+		b.start(6, 1, 2, FWD).exit(4, 1, 22);
 		b.star(1, 1, 1).star(8, 2, 13).star(11, 1, 24);
 	} },
 	{ name: 'Going up', hint: 'Bubbles from the floor go up. From up there you can send them somewhere else.', size: [13, 17, 34], build(b) {
