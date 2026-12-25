@@ -6,6 +6,7 @@ const AIR = 0, WHITE = 1, DARK = 2, GLASS = 3, WATER = 4, LAMP = 5, MIRROR = 6, 
 const GRAV = 18, RUN = 5.6, JUMP = 6.5, VMAX = 30, AIR_ACC = 18, GROUND_ACC = 60, SPEED = 1.4; // SPEED is the Sweeper's: a quarter of a robot's
 const PW = .6, PH = 1; // half width and half height of a portal
 const BODY = [.35, .8, .35], LOW = [.35, .45, .35], EYE_LOW = .3, SLOW = .5; // standing, and crouching: just under a block tall, at half speed
+const PANE = .9, THIN = .1; // the glass that holds water in: how high and how thick
 const BOX = [.4, .4, .4], EYE = .6, REACH = 2.9;
 const MOON = .3, FLOAT = 3.4, WIDE = 1.2; // how heavy things are while the moon button is on; how fast a bubble stream carries, and how far from its middle
 const MOUSE = [.24, .22, .24], TROT = 1.8, SEEN = .5, LANE = 1.5; // the wind-up mouse and its speed; how long a watcher looks before it zaps you, and half the width of what it sees
@@ -87,6 +88,11 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	const hard = t => t === WHITE || t === DARK || t === GLASS || t === LAMP || t === MIRROR || t === HOLE;
 	const opaque = t => t === WHITE || t === DARK || t === LAMP || t === WATER || t === MIRROR || t === HOLE;
 	S.cell = cell;
+	S.panes = []; // where water would run out of an open side, a thin sheet of glass holds it in, a little higher than the water. A robot can hop over it, and shots go through
+	for (let i = 0; i < grid.length; i++) if (grid[i] === WATER) {
+		const x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H), top = y + (cell(x, y + 1, z) === WATER ? 1 : PANE);
+		for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (cell(x + a, y, z + c) === AIR) S.panes.push({ a: [a > 0 ? x + 1 : a ? x - THIN : x, y, c > 0 ? z + 1 : c ? z - THIN : z], b: [a > 0 ? x + 1 + THIN : a ? x : x + 1, top, c > 0 ? z + 1 + THIN : c ? z : z + 1], n: [a, 0, c] });
+	}
 
 	for (let i = 0; i < count; i++) {
 		const st = R.starts[i] || R.starts[0];
@@ -246,7 +252,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		let out = [];
 		for (let x = Math.floor(lo[0]); x <= Math.floor(hi[0]); x++) for (let y = Math.floor(lo[1]); y <= Math.floor(hi[1]); y++) for (let z = Math.floor(lo[2]); z <= Math.floor(hi[2]); z++) if (hard(cell(x, y, z)) && !(b.mouse && cell(x, y, z) === HOLE)) out.push({ a: [x, y, z], b: [x + 1, y + 1, z + 1] });
 		for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (h.a.every((v, i) => v < hi[i]) && h.b.every((v, i) => v > lo[i])) out = carve(out, h); }
-		for (const g of S.gates) if (shut(g)) out.push(g); for (const w of S.watchers) if (!w.out) out.push(w);
+		for (const g of S.gates) if (shut(g)) out.push(g); for (const q of S.panes) if (q.a.every((v, i) => v < hi[i]) && q.b.every((v, i) => v > lo[i])) out.push(q); for (const w of S.watchers) if (!w.out) out.push(w);
 		for (const q of S.boxes) if (q !== b && !q.held && q.pop <= 0 && b.hold !== q && !overlap(b, q)) out.push({ a: sub(q.p, q.h), b: add(q.p, q.h), box: q });
 		return out;
 	}

@@ -313,6 +313,7 @@ window.View = function (canvas) {
 		const wet = faces(S, q => q === WATER, t => t === AIR || t === GLASS).filter(f => f[3][1] < 1), ws = blocks(wet, null, 1);
 		wet.forEach(([x, y, z], f) => { let top = y + 1 - DIP; while (S.cell(x, Math.ceil(top), z) === WATER) top++; for (let i = f * 6; i < f * 6 + 6; i++) ws.uv[i * 2 + 1] = top - (ws.pos[i * 3 + 1] = Math.min(ws.pos[i * 3 + 1], top)); }); // no higher than the surface, and each corner knows how far under it is
 		if (ws.pos.length) own(new T.Mesh(geo(ws.pos, ws.uv), waterSide)).renderOrder = 2;
+		for (const q of S.panes) { const c = V.mul(V.add(q.a, q.b), .5), d = V.sub(q.b, q.a), g = mesh(cube, mGlass, ...c, ...d); g.renderOrder = 3; scene.add(g, mesh(cube, mFrame, c[0], q.b[1] - .025, c[2], d[0] + (q.n[0] ? .04 : 0), .05, d[2] + (q.n[2] ? .04 : 0))); } // the thin glass that holds water in, with a rim along the top
 		const sv = blocks(faces(S, q => q === MIRROR, see), null, 1); if (sv.pos.length) own(new T.Mesh(geo(sv.pos, sv.uv), mSilver)); // shows only where a mirror is too deep inside other pictures to reflect
 		looking = S.mirrors.map(P => {
 			const g = new T.Group(), basis = new T.Matrix4().makeBasis(new T.Vector3(...P.r), new T.Vector3(...P.up), new T.Vector3(...P.n)), gleam = mesh(plane, mGleam, 0, 0, .004, 2 * P.hw, 2 * P.hh, 1); gleam.renderOrder = 3; g.add(gleam);

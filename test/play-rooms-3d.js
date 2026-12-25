@@ -398,6 +398,23 @@ never('1 Player 20: with the button held, the exit still needs the light blocked
 never('2 Players 21: with the first gate open, Blue still needs the second', without(COOP[20], 'green'), 2, [0, 1], 4, 1, 17);
 can('2 Players 19: with the gate open, portals reach the ledge', without(COOP[18], 'orange'), 2, [0, 1], 10, 7, 24);
 
+/* ---------- water stays where it is ---------- */
+const wet = [SOLO, COOP].flatMap((set, m) => set.map((def, i) => ({ def, n: m + 1, name: `${m + 1} Player${m ? 's' : ''} ${i + 1}`, S: PB.Sim(def, m + 1) }))), sides = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+{ const runs = []; for (const { S, name } of wet) for (let y = 0; y < S.H; y++) for (let z = 0; z < S.D; z++) for (let x = 0; x < S.W; x++) if (S.cell(x, y, z) === PB.WATER) { if (S.cell(x, y - 1, z) === PB.AIR) runs.push(name + ' below ' + [x, y, z]); for (const n of sides) if (S.cell(x + n[0], y, z + n[2]) === PB.AIR && !S.panes.some(q => [x + .5 + n[0] * .5, y + .8, z + .5 + n[2] * .5].every((v, i) => q.a[i] - 1e-6 <= v && v <= q.b[i] + 1e-6))) runs.push(name + ' beside ' + [x, y, z]); } check('no water stands open: a wall or a glass sheet holds it in', !runs.length, runs.slice(0, 5).join('; ')); }
+for (const { def, n, name, S: T } of wet) if (T.panes.length) {
+	const q = T.panes[Math.floor(T.panes.length / 2)], mid = PB.v.mul(PB.v.add(q.a, q.b), .5), G = game(def, n), p = G.P[0], out = d => [mid[0] + q.n[0] * d, mid[2] + q.n[2] * d], gap = () => (p.p[0] - mid[0]) * q.n[0] + (p.p[2] - mid[2]) * q.n[2], dry = () => !G.S.events.some(e => e.t === 'splash');
+	G.run(.3); const put = () => { const [x, z] = out(1.4); p.p = [x, q.a[1] + p.h[1], z]; p.v = [0, 0, 0]; G.S.events.length = 0; G.run(.2); };
+	put(); G.until(() => { G.push(p, ...out(-2)); return false; }, 1.2); check(name + ': a robot cannot walk into the water through the glass', dry() && gap() > .3, 'gap ' + gap().toFixed(2));
+	put(); p.in.crouch = true; G.until(() => { G.push(p, ...out(-2)); return false; }, 1.8); check(name + ': or crawl', dry() && gap() > .3, 'gap ' + gap().toFixed(2)); p.in.crouch = false; G.run(.4);
+	put(); G.until(() => { if (gap() < 1.1 && p.ground) p.in.jump = true; G.push(p, ...out(-2)); return !dry(); }, 2.5); check(name + ': but it can hop over it into the water', !dry(), 'at ' + G.at(p));
+}
+const rim = def => also(def, b => { const { W, H, D, grid } = b.room, at = (x, y, z) => x + W * (y + H * z), edge = []; for (let i = 0; i < grid.length; i++) if (grid[i] === PB.WATER) { const x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H); if (sides.some(n => grid[at(x + n[0], y, z + n[2])] === PB.AIR)) edge.push(i); } for (const i of edge) grid[i] = PB.GLASS; }); // the glass as something to stand on, and a little higher than it is
+const places = (def, n) => { reach(def, n, n > 1 ? [0, 1] : [0]); const { at, nodes } = reach.last; return new Set(at.flatMap((q, k) => [...q].map(i => k + ': ' + nodes[i]))); };
+for (const { def, n, name, S } of wet) if (S.panes.length) for (const [where, d] of [['from the start', def], ...[1.5, 2.5].map(k => { const q = S.panes[Math.floor(S.panes.length / 2)], c = [0, 1, 2].map(i => Math.floor(q.a[i] + .05 + q.n[i] * k)); c[1] = q.a[1]; return ['from beside the glass, ' + c, from(def, ...[c, c].slice(0, n))]; })]) {
+	const was = places(d, n), now = [...places(rim(d), n)], more = now.filter(q => !was.has(q)), on = more.filter(q => { const [x, y, z] = q.split(': ')[1].split(',').map(Number); return S.cell(x, y - 1, z) === PB.WATER; });
+	check(`${name}: standing on the glass gets a robot nowhere new, ${where}`, more.length === on.length, more.filter(q => !on.includes(q)).slice(0, 6).join('; ')); if (where !== 'from the start') check(`${name}: (and this check does climb onto it, ${where})`, on.length > 0);
+}
+
 /* ---------- marks and crouching ---------- */
 for (const [def, n] of [[SOLO[4], 1], [COOP[4], 2]]) for (const m of PB.Sim(def, n).R.marks) { // shot anywhere near a mark, a portal lands on it
 	const S = PB.Sim(def, n), r = PB.v.cross([0, 1, 0], m.n); let ok = true;
