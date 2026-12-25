@@ -514,7 +514,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 		move(b, dt, b.mouse ? 0 : .28); if (S.watchers.length) bonk(b, v0);
 		if (b.mouse) { const went = Math.abs(b.p[side[1]] - old[side[1]]); b.walk += went; if (len(sub(b.p, old)) > .7) { const h = Math.hypot(b.v[0], b.v[2]) > .4 ? Math.atan2(-b.v[0], -b.v[2]) / q : b.way; b.way = Math.round(h); b.yaw = b.way * q; } else if (trots && went < TROT * dt * .3) { b.way += 2; b.yaw = b.way * q; if (S.time > (b.hush || 0)) ev('squeak', { p: b.p.slice() }); b.hush = S.time + .5; } } // out of a portal it goes the way it came out. At a wall it turns round
 		for (const q of R.pads) if (b.ground && Math.abs(b.p[0] - q.p[0]) < .8 && Math.abs(b.p[2] - q.p[2]) < .8 && Math.abs(b.p[1] - b.h[1] - q.p[1]) < .1) { b.v[1] = q.v; b.ground = false; q.t = 1; ev('pad', { p: q.p }); }
-		if (inWater(b) || b.p[1] < -2) { ev('splash', { p: b.p.slice(), i: -1 }); b.pop = .6; }
+		if (inWater(b) || b.p[1] < -2) { ev('splash', { p: b.p.slice(), i: -1, box: !b.mouse && !b.bomb }); b.pop = .6; }
 		else if (hard(cell(...b.p.map(Math.floor))) && !(b.mouse && cell(...b.p.map(Math.floor)) === HOLE)) { let in_ = false; for (const k in S.portals) if (linked(k)) { const h = hole(S.portals[k]); if (b.p.every((v, i) => v >= h.a[i] - .05 && v <= h.b[i] + .05)) in_ = true; } if (!in_) unstick(b); }
 	}
 

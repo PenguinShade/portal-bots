@@ -1,17 +1,18 @@
 // Tess, the robot who runs the tests: when she talks, and the words on the screen while she does. Her lines are in lines.js, and sound.js plays the recordings.
 (function () {
 'use strict';
-const box = document.getElementById('talk'), GAP = 16; // seconds of quiet between small remarks
+const box = document.getElementById('talk'), GAP = 16, WET = 5, TOLD = 'portalbots3d-jokes'; // GAP: seconds of quiet between small remarks, and WET before one about the water, which is funniest right away
 box.innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 9V3" stroke="#aab3c5" stroke-width="2.5"/><path d="M24 4l-8-3v6zM24 4l8-3v6z" fill="#f06595"/><rect x="5" y="9" width="38" height="33" rx="13" fill="#e6fcf5" stroke="#20c997" stroke-width="2.5"/><circle cx="15.5" cy="22" r="6" fill="#fff" stroke="#2b3245" stroke-width="2.2"/><circle cx="32.5" cy="22" r="6" fill="#fff" stroke="#2b3245" stroke-width="2.2"/><path d="M21.5 22h5" stroke="#2b3245" stroke-width="2.2"/><circle cx="16.5" cy="22.5" r="2.3"/><circle cx="33.5" cy="22.5" r="2.3"/><path d="M27 13.500l10-2" stroke="#2b3245" stroke-width="2.2" stroke-linecap="round"/><rect class="mouth" x="17" y="31.5" width="14" height="5" rx="2.5" fill="#f06595"/></svg><span></span>';
-const words = box.querySelector('span'), left = {}; // the lines of each kind she hasn't used yet
-let on = true, now = null, next = null, quiet = GAP, still = 0, misses = 0, shots = 0, told = {}, last = '';
+const words = box.querySelector('span'); let used = {}; try { used = JSON.parse(localStorage.getItem(TOLD)) || {}; } catch (e) {} // the numbers of the lines of each kind she has used, kept between visits
+let on = true, now = null, next = null, quiet = GAP, still = 0, misses = 0, shots = 0, told = {};
 const pull = kind => { // each line of a kind comes up once before any comes back
-	if (!left[kind] || !left[kind].length) { left[kind] = LINES[kind].map((_, i) => i).sort(() => Math.random() - .5); if (left[kind].length > 1 && kind + left[kind][left[kind].length - 1] === last) left[kind].reverse(); }
-	return left[kind].pop();
+	const all = LINES[kind].map((_, i) => i), was = used[kind] || []; let left = all.filter(i => !was.includes(i));
+	if (!left.length) { used[kind] = all.length > 1 ? was.slice(-1) : []; left = all.filter(i => !used[kind].includes(i)); } // all used: start over, but not with the one she just said
+	const i = left[Math.floor(Math.random() * left.length)]; used[kind] = [...(used[kind] || []), i]; try { localStorage.setItem(TOLD, JSON.stringify(used)); } catch (e) {} return i;
 };
 function say(kind, loud) { // loud: it matters more than what she's saying now
-	if (!on || now && (now.loud || !loud) || !loud && quiet < GAP) return false;
-	hush(); const i = pull(kind), text = LINES[kind][i], me = now = { loud, kind, text, t: 0, for: 1.4 + text.length * .062, heard: false }; last = kind + i; quiet = 0;
+	if (!on || now && (now.loud || !loud) || !loud && quiet < (['splash', 'soaked', 'sunk'].includes(kind) ? WET : GAP)) return false;
+	hush(); const i = pull(kind), text = LINES[kind][i], me = now = { loud, kind, text, t: 0, for: 1.4 + text.length * .062, heard: false }; quiet = 0;
 	SND.say(`${kind}-${i + 1}`).then(s => { if (s && now === me) { me.for = me.t + s + .5; me.heard = true; } else if (s) SND.hush(); });
 	words.textContent = text; box.classList.add('on'); return true;
 }
@@ -26,7 +27,7 @@ window.TESS = {
 	},
 	hear(e) { // something happened in the room
 		if (e.t === 'boom') later('boom', 3.4, true); if (e.t === 'caught') later('caught', 1.1, true); if (e.t === 'zap') later(e.by < 0 ? 'seen' : e.by === e.i ? 'zap' : 'friend', .9, true); if (e.t === 'bonk') later('bonk', .5, true); if (e.t === 'sweep' && !told.swept) { told.swept = true; later('swept', .7, true); } if (e.t === 'fuse' && !told.bomb) { told.bomb = true; later('fuse', .8, true); } if (e.t === 'tick' && e.left === 10 && !told.ten) { told.ten = true; later('ten', 0, true); }
-		if (e.t === 'splash' && e.i >= 0) later('splash', .4); if (e.t === 'star') later('star', .5); if (e.t === 'bump' && e.i >= 0 && e.floor && e.v > 17) later('fall', .3);
+		if (e.t === 'splash' && e.i >= 0) { told.dips = (told.dips || 0) + 1; later(told.dips > 2 && Math.random() < .5 ? 'soaked' : 'splash', .4); } if (e.t === 'splash' && e.box) later('sunk', .4); if (e.t === 'star') later('star', .5); if (e.t === 'bump' && e.i >= 0 && e.floor && e.v > 17) later('fall', .3);
 		if (e.t === 'shot') { still = 0; if (e.ok) { if (++shots === 25) later('many', .3); } else if (++misses % 5 === 0) later('miss', .3); }
 		if (['press', 'grab', 'lit', 'gate', 'pass'].includes(e.t)) still = 0;
 	},
