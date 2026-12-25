@@ -94,6 +94,7 @@ window.View = function (canvas) {
 	let looking = []; // the room's mirrors, drawn like portals that look back into the same room
 
 	/* ---------- the room ---------- */
+	const DIP = .22; // how far the water stands below the top of its cell
 	const water = M(new T.ShaderMaterial({ clipping: true, uniforms: { time: { value: 0 } },
 		vertexShader: clipV + 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; vec4 mvPosition = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}',
 		fragmentShader: clipF + `uniform float time; varying vec3 w;
@@ -104,6 +105,16 @@ window.View = function (canvas) {
 				float line = smoothstep(.16, .04, abs(a)), deep = .5 + .25 * a;
 				vec3 c = mix(vec3(.03, .22, .62), vec3(.10, .43, .88), deep * .8); c = mix(c, vec3(.62, .88, 1.), line * .55);
 				gl_FragColor = vec4(c, 1.);
+				#include <colorspace_fragment>
+			}` }));
+	const waterSide = M(new T.ShaderMaterial({ clipping: true, transparent: true, uniforms: { time: water.uniforms.time }, // the water under the surface, where a glass or open side shows it. uv.y is how deep
+		vertexShader: clipV + 'varying vec3 w; varying float deep; void main(){ deep = uv.y; w = (modelMatrix * vec4(position, 1.)).xyz; vec4 mvPosition = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}',
+		fragmentShader: clipF + `uniform float time; varying vec3 w; varying float deep;
+			void main(){
+				#include <clipping_planes_fragment>
+				float x = w.x + w.z, t = time * .8, ray = sin(x * 2.3 + deep * 1.6 + t * .6 + sin(x * .9 - t * .5)) * .5 + .5;
+				vec3 c = mix(vec3(.10, .43, .88), vec3(.03, .20, .58), smoothstep(0., .85, deep)); c += vec3(.10, .20, .22) * ray * ray * exp(-deep * 2.2); c = mix(c, vec3(.62, .88, 1.), smoothstep(.05, .015, deep) * .8);
+				gl_FragColor = vec4(c, .82);
 				#include <colorspace_fragment>
 			}` }));
 	const mTile = basic({ map: tileTex, vertexColors: true }), mSlate = basic({ map: slateTex, vertexColors: true }), mSky = basic({ map: skyTex, vertexColors: true }), mLamp = basic({ map: lampTex }), mHole = basic({ map: holeTex, vertexColors: true });
@@ -298,7 +309,10 @@ window.View = function (canvas) {
 		for (const [p, m] of parts) { const col = []; for (let i = 0; i < p.raw.length; i += 2) { const a = Math.pow(p.raw[i], 1.25), l = Math.min(1.25, p.raw[i + 1] / top); col.push(a * .56 + l * .56, a * .58 + l * .52, a * .66 + l * .43); } if (p.pos.length) own(new T.Mesh(geo(p.pos, p.uv, col), m)); }
 		const lm = blocks(faces(S, q => q === LAMP, see), null, 1); if (lm.pos.length) own(new T.Mesh(geo(lm.pos, lm.uv), mLamp));
 		const gl = blocks(faces(S, q => q === GLASS, t => t === AIR || t === WATER), null, 1); if (gl.pos.length) { const q = own(new T.Mesh(geo(gl.pos, gl.uv), mGlass)); q.renderOrder = 3; }
-		const wt = blocks(faces(S, q => q === WATER, t => t === AIR).filter(f => f[3][1] === 1), null, 1); if (wt.pos.length) { const q = own(new T.Mesh(geo(wt.pos, wt.uv), water)); q.position.y = -.22; }
+		const wt = blocks(faces(S, q => q === WATER, t => t === AIR).filter(f => f[3][1] === 1), null, 1); if (wt.pos.length) { const q = own(new T.Mesh(geo(wt.pos, wt.uv), water)); q.position.y = -DIP; }
+		const wet = faces(S, q => q === WATER, t => t === AIR || t === GLASS).filter(f => f[3][1] < 1), ws = blocks(wet, null, 1);
+		wet.forEach(([x, y, z], f) => { let top = y + 1 - DIP; while (S.cell(x, Math.ceil(top), z) === WATER) top++; for (let i = f * 6; i < f * 6 + 6; i++) ws.uv[i * 2 + 1] = top - (ws.pos[i * 3 + 1] = Math.min(ws.pos[i * 3 + 1], top)); }); // no higher than the surface, and each corner knows how far under it is
+		if (ws.pos.length) own(new T.Mesh(geo(ws.pos, ws.uv), waterSide)).renderOrder = 2;
 		const sv = blocks(faces(S, q => q === MIRROR, see), null, 1); if (sv.pos.length) own(new T.Mesh(geo(sv.pos, sv.uv), mSilver)); // shows only where a mirror is too deep inside other pictures to reflect
 		looking = S.mirrors.map(P => {
 			const g = new T.Group(), basis = new T.Matrix4().makeBasis(new T.Vector3(...P.r), new T.Vector3(...P.up), new T.Vector3(...P.n)), gleam = mesh(plane, mGleam, 0, 0, .004, 2 * P.hw, 2 * P.hh, 1); gleam.renderOrder = 3; g.add(gleam);
