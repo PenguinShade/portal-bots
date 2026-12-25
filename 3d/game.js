@@ -108,7 +108,7 @@ function howTo(i, p) {
 	const def = SETS[mode][room], e = $('h' + i).querySelector('.tip'), due = k => !!def[k] && !did[k][i] && (def === SETS[mode].find(q => q[k]) || !store.get('did-' + k, false)), over = S.winT || S.blown || S.caught || p.out;
 	if (p.low && def.ducks) didIt('ducks', i); const k = over ? null : p.hold && due('throws') ? 'throws' : S.sweeper && meet < 9 ? 'sweeper' : !p.hold && due('ducks') && roomT < 40 ? 'ducks' : def.teach && taught && roomT < 40 ? 'teach' : null; e.classList.toggle('on', !!k); e.classList.toggle('new', k === 'teach' || k === 'sweeper'); if (!k) return;
 	const it = p.hold && p.hold.bomb ? 'the bomb' : p.hold && p.hold.mouse ? 'the mouse' : 'the box', by = !i && touching() ? 0 : owner[i].length > 0 && (mode === 1 || usesPad) ? 1 : 2;
-	const t = k === 'teach' || k === 'sweeper' ? TEACH[k === 'teach' ? def.teach : k].replace(/\{(.*?)\}/g, (_, q) => q.split('|')[by]) : (k === 'throws' ? [`Tap <b>Throw</b> to throw ${it}`, `<b>Left or right trigger</b> throws ${it}. X puts it down`, `<b>Left or right click</b> throws ${it}. E puts it down`] : ['Tap <b>Crouch</b> to get down low. Tap it again to stand up', '<b>B</b> crouches. Press it again to stand up', 'Hold <b>C</b> or <b>Shift</b> to crouch'])[by]; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
+	const t = k === 'teach' || k === 'sweeper' ? teachOf(k === 'teach' ? def.teach : k).replace(/\{(.*?)\}/g, (_, q) => q.split('|')[by]) : (k === 'throws' ? [`Tap <b>Throw</b> to throw ${it}`, `<b>Left or right trigger</b> throws ${it}. X puts it down`, `<b>Left or right click</b> throws ${it}. E puts it down`] : ['Tap <b>Crouch</b> to get down low. Tap it again to stand up', '<b>B</b> crouches. Press it again to stand up', 'Hold <b>C</b> or <b>Shift</b> to crouch'])[by]; if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; }
 }
 // What each new thing does, shown in the first room that has it (teach in rooms.js) until it has been used, or for 40 seconds. In braces: the words for a phone, a controller and a keyboard.
 let meet = 0; // for how long the players have been told about the Sweeper, since the page opened or expert mode was turned on
@@ -119,20 +119,22 @@ const TEACH = {
 	moon: '<b>New: the moon button.</b> While something holds it down, everything is light and you jump three times as high',
 	mouse: '<b>New: the wind-up mouse.</b> Pick it up. It runs the way you face when you set it down, and it fits through little holes',
 	watcher: '<b>New: the watcher.</b> It zaps you in the purple light. Pick up a box with {the Box button|X|E} and hide behind it',
-	behind: '<b>Watchers can\'t see behind them.</b> Throw a box at one\'s back to knock it over',
+	watcher2: '<b>New: the watcher.</b> It zaps you in the purple light. Hide behind a box you carry (pick it up with {the Box button|X|E}), or behind your friend',
+	behind: '<b>Watchers can\'t see behind them.</b> A box in the back knocks one over, and so does landing on its head',
 	sweeper: '<b>Watch out for the Sweeper!</b> It thinks you\'re trash, so don\'t let it touch you. It sweeps up portals it rolls through, too',
 	dazzle: '<b>Light blinds a watcher.</b> Shine it in its eyes, and don\'t step in the way of it',
 };
+const teachOf = k => mode && TEACH[k + 2] || TEACH[k]; // some things are worded differently for two
 const LEARNED = { behind: e => e.t === 'bonk', dazzle: e => e.t === 'dazzle', clock: e => e.t === 'tock' && e.left <= 1, bubbles: e => e.t === 'ride' && e.i >= 0, moon: (e, S) => e.t === 'jump' && S.on.moon, mouse: (e, S) => e.t === 'drop' && S.boxes.some(b => b.mouse && v.len(v.sub(b.p, e.p)) < .1), watcher: (e, S) => S.players.some(p => p.hold && S.watchers.some(w => S.inLane(w, p))) };
 function didIt(k, i) { if (!did[k][i]) { did[k][i] = true; store.set('did-' + k, true); } }
 
 /* ---------- menus ---------- */
 const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
 const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`]];
-let leaf = {}; const LEAF = 20, leafed = i => TOUCH.on && SETS[i].length > LEAF + 1, onLeaf = i => leaf[i] ?? Math.floor(pick[i] / LEAF); // on a phone the rooms come 20 at a time, so their buttons stay big enough to tap
+let leaf = {}; const LEAF = 20, leaves = i => TOUCH.on ? Math.max(1, Math.ceil((SETS[i].length - 1) / LEAF)) : 1, leafOf = (i, n) => Math.min(Math.floor(n / LEAF), leaves(i) - 1), onLeaf = i => leaf[i] ?? leafOf(i, pick[i]); // on a phone the rooms come 20 at a time, so their buttons stay big enough to tap. One room left over goes on the last page
 function drawMenu() {
 	$('expert').innerHTML = SWEEPER + (set.expert ? 'Expert mode is on: <span>the Sweeper chases you</span>' : 'Expert mode is off'); $('expert').classList.toggle('on', set.expert);
-	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).filter((q, n) => !leafed(i) || Math.floor(n / LEAF) === onLeaf(i)).join('')}${leafed(i) ? `<em data-leaf="${1 - onLeaf(i)}">${onLeaf(i) ? 'Back' : 'More'}</em>` : ''}</div></div>`).join('');
+	$('cards').innerHTML = CARDS.map((c, i) => `<div class="card${sel === i ? ' sel' : ''}" data-i="${i}">${c[2]}<b>${c[0]}</b><small>${c[1]}</small><div class="rooms">${SETS[i].map((r, n) => `<i class="${pick[i] === n ? 'pick' : ''} ${store.get('best-' + i + '-' + r.name, null) ? 'done' : ''}" data-r="${n}">${n + 1}</i>`).filter((q, n) => leafOf(i, n) === onLeaf(i)).join('')}${leaves(i) > 1 ? `<em data-leaf="${(onLeaf(i) + 1) % leaves(i)}">${onLeaf(i) < leaves(i) - 1 ? 'More' : 'Back'}</em>` : ''}</div></div>`).join('');
 	const n = pads.length, r = SETS[sel][pick[sel]];
 	if (TOUCH.on) {
 		$('say').innerHTML = need ? '2 Players needs a controller: connect one, then press a button on it.' : 'Tap a room number to play it' + (innerHeight > innerWidth ? '. It works best with the phone sideways' : '');
@@ -180,7 +182,7 @@ function useRow(d) { const r = rows()[rowSel]; if (r[3]) { r[3](d || 1); save();
 $('plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; rowSel = +r.dataset.i; const d = +(e.target.dataset.d || 0); if (!d && r.querySelector('.step')) { drawRows(); return; } useRow(d); });
 function openPause() {
 	TESS.hush(); 	from = screen === 'menu' ? 'menu' : 'play'; rowSel = 0; show('pause'); drawRows();
-	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start the room over` + [SETS[mode][room].teach, set.expert && 'sweeper'].filter(Boolean).map(k => '<br>' + TEACH[k].replace(/\{(.*?)\}/g, (_, q) => q.split('|')[TOUCH.on ? 0 : pads.length ? 1 : 2])).join(''));
+	$('pkeys').innerHTML = (pads.length ? 'Up and down choose, left and right change, A selects, B goes back' : 'Up and down choose, left and right change, Enter selects, Esc goes back') + (from === 'menu' ? '' : `<br>While you play: ${pads.length ? 'click a stick or press V' : 'press V'} to point something out, R to start the room over` + [SETS[mode][room].teach, set.expert && 'sweeper'].filter(Boolean).map(k => '<br>' + teachOf(k).replace(/\{(.*?)\}/g, (_, q) => q.split('|')[TOUCH.on ? 0 : pads.length ? 1 : 2])).join(''));
 }
 function resume() { show('play'); if (!pads.length || mode === 1 && pads.length < 2) lock(); }
 $('fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); $('fs').blur(); });

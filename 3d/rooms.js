@@ -444,6 +444,142 @@ const COOP = [
 		b.start(4, 1, 2, FWD).start(12, 1, 2, FWD).exit(4, 1, 24, 0).exit(12, 1, 24, 1);
 		b.star(1, 1, 12).star(15, 1, 11).star(1, 1, 26);
 	} },
+	// 22 to 25: buttons with a clock
+	{ name: 'On three', teach: 'clock', hint: 'Two buttons, two robots, one gate. Count together, then run.', size: [31, 8, 27], build(b) {
+		b.fill(1, 1, 9, 29, 6, 10, DARK).fill(1, 1, 10, 29, 4, 10, WHITE).fill(14, 1, 9, 16, 3, 10, AIR).gate(14, 1, 9, 16, 3, 9, ['green', 'green2'], 2);
+		b.fill(1, 0, 14, 29, 0, 20, WATER).fill(10, 1, 26, 20, 4, 26, WHITE).button(2, 1, 4, 'green', 4).button(28, 1, 4, 'green2', 4);
+		b.start(12, 1, 3, FWD).start(18, 1, 3, FWD).exit(12, 1, 23, 0).exit(18, 1, 23, 1);
+		b.star(15, 1, 1).star(1, 1, 12).star(29, 1, 24);
+	} },
+	{ name: 'Airlock', hint: 'One set of bars is always shut. Whoever gets inside can see a light wall that nobody outside can.', size: [19, 9, 27], build(b) {
+		b.fill(1, 1, 12, 17, 7, 12, DARK).fill(2, 1, 13, 6, 7, 13, DARK).fill(2, 1, 13, 6, 4, 13, WHITE).fill(8, 1, 12, 10, 3, 12, AIR).gate(8, 1, 12, 10, 3, 12, 'green', 2).fill(12, 2, 12, 16, 4, 12, GLASS);
+		b.fill(1, 1, 18, 17, 7, 18, DARK).fill(8, 1, 18, 10, 3, 18, AIR).gate(8, 1, 18, 10, 3, 18, 'green', 2, true).button(2, 1, 3, 'green').fill(1, 1, 0, 5, 4, 0, WHITE);
+		b.start(8, 1, 4, FWD).start(11, 1, 4, FWD).exit(5, 1, 23, 0).exit(13, 1, 23, 1);
+		b.star(16, 1, 2).star(16, 1, 15).star(2, 1, 25);
+	} },
+	{ name: 'Two jobs at once', hint: 'Red\'s way needs the button down and the light blocked, both at the same moment. Blue has to be quick, and running is too slow.', size: [19, 9, 32], build(b) {
+		b.fill(9, 1, 1, 9, 7, 30, GLASS).button(2, 1, 3, 'green', 2.6).emitter(0, 1, 21, [1, 0, 0]).receiver(9, 1, 21, [-1, 0, 0], 'orange').fill(1, 1, 0, 6, 4, 0, WHITE).fill(0, 1, 16, 0, 4, 20, WHITE);
+		b.fill(10, 1, 10, 17, 7, 10, DARK).fill(12, 1, 10, 14, 3, 10, AIR).gate(12, 1, 9.8, 14, 3, 9.8, 'green', 2).gate(12, 1, 10.2, 14, 3, 10.2, 'orange', 2, true); // two sets of bars in one doorway: nobody fits between them
+		b.fill(1, 1, 25, 8, 7, 25, DARK).fill(3, 1, 25, 5, 3, 25, AIR).gate(3, 1, 25, 5, 3, 25, ['orange', 'purple'], 2).button(13, 1, 20, 'purple');
+		b.start(5, 1, 6, FWD).start(13, 1, 4, FWD).exit(4, 1, 28, 0).exit(13, 1, 28, 1);
+		b.star(8, 1, 12).star(17, 1, 1).star(17, 1, 24);
+	} },
+	{ name: 'Three buttons, two robots', hint: 'Blue runs from clock to clock to gate, and it is too far. Unless there are two short cuts, one from each of you.', size: [21, 8, 46], build(b) {
+		b.fill(10, 1, 1, 10, 6, 44, GLASS).fill(1, 1, 13, 6, 6, 13, DARK).fill(1, 1, 31, 6, 6, 31, DARK).button(2, 1, 4, 'green', 3.6).button(2, 1, 22, 'green2', 3.6).button(13, 1, 30, 'purple');
+		b.fill(0, 1, 2, 0, 4, 6, WHITE).fill(0, 1, 19, 0, 4, 25, WHITE).fill(0, 1, 34, 0, 4, 38, WHITE);
+		b.fill(1, 1, 40, 19, 6, 40, DARK).fill(2, 1, 40, 4, 3, 40, AIR).gate(2, 1, 40, 4, 3, 40, ['green', 'green2', 'purple'], 2).fill(14, 1, 40, 16, 3, 40, AIR).gate(14, 1, 40, 16, 3, 40, 'orange', 2).button(8, 1, 43, 'orange');
+		b.start(6, 1, 8, FWD).start(15, 1, 8, FWD).exit(3, 1, 43, 0).exit(15, 1, 43, 1);
+		b.star(1, 1, 11).star(18, 1, 2).star(1, 1, 33);
+	} },
+	// 26 to 29: bubbles
+	{ name: 'Bubble post', teach: 'bubbles', hint: 'The bubbles are on Blue\'s side, and the water is on Red\'s.', size: [17, 9, 26], build(b) {
+		b.fill(8, 1, 1, 8, 7, 24, GLASS).fill(8, 1, 2, 8, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]).fill(11, 1, 0, 15, 4, 0, WHITE).fill(9, 0, 8, 15, 0, 18, WATER);
+		b.fill(1, 1, 14, 7, 7, 14, DARK).fill(3, 1, 14, 5, 3, 14, AIR).gate(3, 1, 14, 5, 3, 14, 'purple', 2).button(9, 1, 21, 'purple');
+		b.start(4, 1, 9, 0).start(12, 1, 4, FWD).exit(4, 1, 21, 0).exit(9, 1, 24, 1);
+		b.star(1, 1, 12).star(12, 2, 13).star(1, 1, 24);
+	} },
+	{ name: 'Don\'t let go', hint: 'Red floats up as high as the bubbles go. What if they came from somewhere else all of a sudden?', size: [19, 14, 30], build(b) {
+		b.fill(9, 1, 1, 9, 12, 28, GLASS).fill(9, 1, 2, 9, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]);
+		b.fill(12, 0, 3, 17, 0, 8, WHITE).fill(12, 8, 0, 17, 11, 0, WHITE).fill(10, 0, 10, 17, 0, 19, WATER).fill(10, 1, 20, 17, 7, 28, DARK).button(10, 8, 22, 'purple');
+		b.fill(1, 1, 18, 8, 12, 18, DARK).fill(3, 1, 18, 5, 3, 18, AIR).gate(3, 1, 18, 5, 3, 18, 'purple', 2);
+		b.start(4, 1, 9, 0).start(13, 1, 9, 0).exit(4, 1, 24, 0).exit(10, 8, 26, 1);
+		b.star(1, 1, 16).star(13, 10, 14).star(17, 1, 1);
+	} },
+	{ name: 'Pass it on', hint: 'Red gets across first, with Blue\'s help. The bubbles don\'t have to stop there: they go through as many portals as you like.', size: [19, 9, 27], build(b) {
+		b.fill(9, 1, 1, 9, 7, 25, GLASS).fill(9, 1, 2, 9, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]).fill(1, 1, 6, 3, 7, 8, DARK).fill(1, 1, 8, 3, 4, 8, WHITE); // the pillar's light side looks out over the water
+		b.fill(1, 0, 9, 8, 0, 19, WATER).fill(10, 0, 9, 17, 0, 19, WATER).fill(12, 1, 0, 15, 4, 0, WHITE).fill(10, 1, 25, 17, 7, 25, DARK).fill(10, 1, 25, 17, 4, 25, AIR).gate(10, 1, 25, 17, 4, 25, 'purple', 2).fill(10, 1, 26, 17, 4, 26, WHITE).button(17, 1, 22, 'purple');
+		b.start(6, 1, 7, 0).start(13, 1, 5, FWD).exit(5, 1, 23, 0).exit(10, 1, 23, 1);
+		b.star(8, 1, 1).star(2, 2, 14).star(17, 1, 1);
+	} },
+	{ name: 'Air mail', hint: 'The box has to get into that shaft. Blue loads it, Red flies it: up, along, and then let go.', size: [21, 14, 28], build(b) {
+		b.fill(10, 1, 1, 10, 12, 26, GLASS).fill(10, 1, 3, 10, 4, 6, WHITE).vent(20, 2, 4, [-1, 0, 0]);
+		b.fill(5, 0, 3, 7, 0, 8, WHITE).fill(3, 8, 0, 9, 11, 0, WHITE).mark([6.5, 9.5, 1], [0, 0, 1], 'light').box(8, 1, 10);
+		b.fill(1, 1, 12, 9, 7, 20, DARK).fill(1, 1, 12, 3, 3, 20, AIR).gate(1, 1, 12, 3, 3, 12, 'green', 2).fill(6, 1, 19, 9, 7, 19, GLASS).fill(6, 1, 19, 6, 7, 19, AIR).button(6, 1, 19, 'green').fill(1, 8, 20, 9, 12, 20, GLASS);
+		b.fill(11, 1, 20, 19, 12, 20, DARK).fill(14, 1, 20, 16, 3, 20, AIR).gate(14, 1, 20, 16, 3, 20, 'purple', 2).button(7, 1, 23, 'purple');
+		b.start(3, 1, 10, 0).start(15, 1, 9, 0).exit(3, 1, 25, 0).exit(15, 1, 25, 1);
+		b.star(1, 1, 1).star(18, 1, 17).star(6, 10, 15);
+	} },
+	// 30 to 33: the moon button
+	{ name: 'One small step', teach: 'moon', hint: 'One holds the button and one goes up. Then send something down that can hold it instead.', size: [13, 11, 23], build(b) {
+		b.fill(1, 1, 13, 11, 3, 21, DARK).button(3, 1, 5, 'moon').box(9, 4, 16);
+		b.start(5, 1, 2, FWD).start(8, 1, 2, FWD).exit(4, 4, 19, 0).exit(8, 4, 19, 1);
+		b.star(11, 1, 11).star(1, 4, 14).star(6, 6, 10);
+	} },
+	{ name: 'Time and tide', hint: 'Yellow bars are open only while everything is heavy. So take off light and come down heavy. Shout "now!"', size: [15, 12, 29], build(b) {
+		b.fill(7, 1, 1, 7, 10, 27, GLASS).fill(1, 0, 8, 6, 0, 16, WATER).fill(8, 0, 8, 13, 0, 16, WATER).gate(1, 1, 16, 6, 10, 16, 'moon', 2, true).gate(8, 1, 16, 13, 10, 16, 'moon', 2, true);
+		b.button(10, 1, 4, 'moon').button(4, 1, 21, 'moon');
+		b.start(3, 1, 2, FWD).start(11, 1, 2, FWD).exit(3, 1, 25, 0).exit(11, 1, 25, 1);
+		b.star(1, 1, 1).star(3, 4, 12).star(13, 1, 24);
+	} },
+	{ name: 'Fall heavy, fly light', hint: 'Light things fly far, but they fall slowly. So when should that button be down, and when not?', size: [14, 14, 36], build(b) {
+		b.fill(10, 1, 1, 12, 3, 2, DARK).fill(7, 1, 1, 9, 6, 2, DARK).fill(4, 1, 1, 6, 9, 2, DARK).fill(1, 8, 0, 3, 11, 0, WHITE).fill(4, 0, 3, 6, 0, 6, WHITE).fill(1, 0, 7, 12, 0, 22, WATER).button(11, 1, 5, 'moon');
+		b.fill(7, 1, 27, 12, 5, 27, DARK).fill(7, 1, 28, 12, 4, 28, WHITE); // its light side looks the other way
+		b.start(8, 1, 4, FWD).start(2, 1, 4, FWD).exit(4, 1, 32, 0).exit(9, 1, 32, 1);
+		b.star(1, 1, 2).star(2, 6, 15).star(12, 1, 24);
+	} },
+	{ name: 'Moonlight', hint: 'Light makes things light here. It takes both pairs of portals to get it there, and the yellow bars want it gone again.', size: [19, 12, 26], build(b) {
+		b.fill(9, 1, 1, 9, 10, 24, GLASS).fill(1, 1, 12, 8, 3, 24, DARK).fill(10, 1, 12, 17, 3, 24, DARK).fill(1, 1, 12, 3, 3, 12, WHITE).fill(14, 1, 12, 16, 3, 12, WHITE);
+		b.fill(5, 1, 6, 5, 10, 11, DARK).fill(13, 1, 6, 13, 10, 11, DARK); // each hides one light wall from the friend next door
+		b.fill(0, 1, 3, 0, 4, 5, WHITE).fill(18, 1, 3, 18, 4, 5, WHITE).emitter(2, 1, 0, [0, 0, 1]).receiver(15, 1, 0, [0, 0, 1], 'moon');
+		b.fill(1, 4, 18, 8, 10, 18, DARK).fill(3, 4, 18, 5, 6, 18, AIR).gate(3, 4, 18, 5, 6, 18, 'moon', 2, true).fill(10, 4, 18, 17, 10, 18, DARK).fill(13, 4, 18, 15, 6, 18, AIR).gate(13, 4, 18, 15, 6, 18, 'moon', 2, true);
+		b.start(7, 1, 4, FWD).start(11, 1, 4, FWD).exit(4, 4, 22, 0).exit(14, 4, 22, 1);
+		b.star(4, 1, 10).star(17, 1, 10).star(8, 4, 16);
+	} },
+	// 34 to 37: the wind-up mouse
+	{ name: 'Mouse post', teach: 'mouse', hint: 'It fits through both holes, but it only goes straight on. Somebody has to turn it round the corner.', size: [17, 8, 22], build(b) {
+		b.fill(8, 1, 1, 8, 6, 20, GLASS).fill(8, 1, 5, 8, 1, 5, HOLE).fill(1, 1, 9, 7, 6, 9, DARK).fill(3, 1, 9, 5, 3, 9, AIR).gate(3, 1, 9, 5, 3, 9, 'green', 2);
+		b.fill(9, 1, 9, 15, 6, 9, DARK).fill(9, 2, 9, 11, 3, 9, GLASS).fill(10, 1, 9, 10, 1, 9, HOLE).fill(13, 1, 9, 15, 3, 9, AIR).gate(13, 1, 9, 15, 3, 9, 'green', 2).fill(12, 1, 10, 12, 6, 20, GLASS);
+		b.button(10, 1, 13, 'green', 6).mouse(4, 1, 2, 180).start(6, 1, 3, FWD).start(13, 1, 3, FWD).exit(4, 1, 16, 0).exit(14, 1, 16, 1);
+		b.star(1, 1, 1).star(15, 1, 1).star(1, 1, 19);
+	} },
+	{ name: 'Round trip', hint: 'Red\'s mouse opens the way for Blue. And Blue can see where it runs to next.', size: [21, 8, 27], build(b) {
+		b.fill(9, 1, 1, 9, 6, 9, GLASS).fill(1, 1, 10, 19, 6, 10, DARK).fill(2, 1, 10, 4, 3, 10, AIR).gate(2, 1, 10, 4, 3, 10, 'green', 2).fill(11, 1, 10, 11, 1, 10, HOLE).fill(15, 1, 10, 17, 3, 10, AIR).gate(15, 1, 10, 17, 3, 10, 'purple', 2);
+		b.fill(5, 1, 11, 5, 6, 25, GLASS).fill(9, 1, 11, 9, 6, 25, GLASS).fill(13, 1, 11, 13, 6, 25, GLASS).fill(6, 1, 26, 8, 4, 26, WHITE).fill(10, 1, 26, 12, 4, 26, WHITE);
+		b.button(11, 1, 13, 'green', 5).button(7, 1, 18, 'purple', 8).mouse(16, 1, 5, 90).start(5, 1, 4, FWD).start(14, 1, 3, FWD).exit(2, 1, 23, 0).exit(16, 1, 23, 1);
+		b.star(1, 1, 1).star(19, 1, 1).star(19, 1, 25);
+	} },
+	{ name: 'Message in a bubble', hint: 'Blue has the bubbles, Red has the mouse, and the hole is over there. Mind which way it is looking, and take the bubbles away when it has landed.', size: [25, 9, 30], build(b) {
+		b.fill(9, 1, 1, 9, 7, 28, GLASS).fill(9, 1, 2, 9, 4, 4, WHITE).vent(0, 2, 3, [1, 0, 0]).fill(10, 1, 0, 17, 4, 0, WHITE).fill(10, 0, 9, 23, 0, 18, WATER);
+		b.fill(10, 1, 20, 23, 7, 20, GLASS).fill(13, 1, 20, 13, 1, 20, HOLE).button(13, 1, 24, 'green', 7).mouse(12, 1, 5, 270);
+		b.fill(20, 1, 1, 20, 7, 8, DARK).fill(20, 1, 3, 20, 3, 5, AIR).gate(20, 1, 3, 20, 3, 5, 'green', 0).fill(20, 1, 9, 23, 7, 9, DARK).fill(1, 1, 14, 8, 7, 14, DARK).fill(3, 1, 14, 5, 3, 14, AIR).gate(3, 1, 14, 5, 3, 14, 'green', 2);
+		b.start(5, 1, 8, 0).start(14, 1, 6, FWD).exit(4, 1, 20, 0).exit(22, 1, 2, 1);
+		b.star(1, 1, 12).star(10, 2, 13).star(1, 1, 27);
+	} },
+	{ name: 'Photo finish', hint: 'Two mice, two buttons, and one second when both are down. Red\'s mouse has the longer way, so who goes first?', size: [19, 9, 31], build(b) {
+		b.fill(9, 1, 1, 9, 7, 29, GLASS).fill(1, 1, 9, 17, 7, 9, GLASS).fill(4, 1, 10, 4, 7, 29, GLASS).fill(14, 1, 10, 14, 7, 29, GLASS).fill(2, 1, 9, 2, 1, 9, HOLE).fill(16, 1, 9, 16, 1, 9, HOLE);
+		b.fill(6, 1, 9, 8, 3, 9, AIR).gate(6, 1, 9, 8, 3, 9, ['green', 'green2'], 2).fill(10, 1, 9, 12, 3, 9, AIR).gate(10, 1, 9, 12, 3, 9, ['green', 'green2'], 2);
+		b.button(2, 1, 12, 'green', 1.2).fill(1, 0, 14, 3, 0, 29, WATER).mouse(2, 1, 5, 270);
+		b.fill(15, 1, 15, 17, 4, 15, WHITE).fill(15, 1, 16, 17, 4, 16, DARK).fill(15, 1, 30, 17, 4, 30, WHITE).button(16, 1, 23, 'green2', 1.2).fill(15, 0, 17, 17, 0, 20, WATER).mouse(16, 1, 5, 90);
+		b.start(6, 1, 3, FWD).start(12, 1, 3, FWD).exit(6, 1, 25, 0).exit(12, 1, 25, 1);
+		b.star(8, 1, 1).star(17, 1, 1).star(8, 1, 28);
+	} },
+	// 38 to 41: the watcher
+	{ name: 'Right behind you', teach: 'watcher', hint: 'One carries the box in front of them. The other one stays close behind.', size: [9, 7, 26], build(b) {
+		b.fill(1, 1, 8, 2, 5, 17, DARK).fill(6, 1, 8, 7, 5, 17, DARK).watcher(4, 1, 24, [0, 0, -1]).fill(3, 3, 23, 5, 5, 24, DARK).box(7, 1, 5); // a roof and a wall: nothing gets at it from behind or above
+		b.start(1, 1, 2, FWD).start(7, 1, 2, FWD).exit(1, 1, 21, 0).exit(7, 1, 21, 1);
+		b.star(1, 1, 6).star(1, 1, 24).star(7, 1, 24);
+	} },
+	{ name: 'Heads up', teach: 'behind', throws: true, hint: 'Red can see what is right above Blue\'s watcher. And Blue can see what is right behind Red\'s.', size: [19, 11, 28], build(b) {
+		b.fill(9, 1, 1, 9, 9, 26, GLASS).fill(1, 1, 10, 2, 9, 15, DARK).fill(6, 1, 10, 8, 9, 10, DARK).fill(6, 1, 11, 8, 9, 15, GLASS).fill(3, 4, 10, 5, 9, 15, DARK).watcher(4, 1, 19, [0, 0, -1]).fill(3, 10, 18, 5, 10, 20, WHITE).fill(6, 0, 4, 8, 0, 7, WHITE);
+		b.fill(10, 1, 10, 12, 9, 18, DARK).fill(16, 1, 10, 17, 9, 17, DARK).fill(13, 4, 10, 15, 9, 17, DARK).watcher(14, 1, 19, [0, 0, -1]).fill(13, 1, 22, 15, 4, 22, WHITE).fill(0, 1, 20, 0, 4, 24, WHITE).box(6, 1, 24);
+		b.start(7, 1, 2, FWD).start(11, 1, 5, FWD).exit(2, 1, 25, 0).exit(11, 1, 25, 1);
+		b.star(1, 1, 1).star(17, 1, 1).star(17, 1, 25);
+	} },
+	{ name: 'You light mine', teach: 'dazzle', hint: 'Nobody can cross the water and blind their own watcher at the same time. So who can?', size: [19, 9, 30], build(b) {
+		b.fill(9, 1, 1, 9, 7, 28, GLASS).fill(9, 1, 8, 9, 7, 17, DARK).fill(1, 0, 9, 8, 0, 14, WATER).fill(10, 0, 9, 17, 0, 14, WATER).emitter(18, 1, 3, [-1, 0, 0]).fill(0, 1, 2, 0, 4, 8, WHITE).fill(18, 1, 6, 18, 4, 8, WHITE).fill(13, 1, 0, 15, 4, 0, WHITE);
+		b.fill(1, 1, 18, 2, 7, 22, DARK).fill(0, 1, 15, 0, 4, 17, WHITE).fill(6, 1, 18, 8, 7, 22, GLASS).watcher(4, 1, 25, [0, 0, -1]).emitter(4, 1, 0, [0, 0, 1]).gate(3, 1, 1, 5, 3, 1, 'purple', 2);
+		b.fill(16, 1, 18, 17, 7, 22, DARK).fill(18, 1, 15, 18, 4, 17, WHITE).fill(10, 1, 18, 12, 7, 22, GLASS).watcher(14, 1, 25, [0, 0, -1]).button(11, 1, 26, 'purple');
+		b.start(7, 1, 6, FWD).start(11, 1, 6, FWD).exit(1, 1, 27, 0).exit(17, 1, 27, 1);
+		b.star(1, 1, 1).star(17, 1, 1).star(8, 1, 27);
+	} },
+	{ name: 'Class of two', hint: 'A mouse, a box, some bubbles, a watcher and the moon. You have done all of it before, just not at once.', size: [19, 13, 54], build(b) {
+		b.fill(9, 1, 1, 9, 11, 12, GLASS).fill(4, 1, 1, 4, 11, 4, DARK).fill(4, 1, 5, 4, 11, 12, GLASS).fill(1, 1, 0, 3, 4, 0, WHITE).fill(18, 1, 5, 18, 4, 11, WHITE).fill(16, 1, 1, 16, 11, 12, GLASS).fill(16, 1, 8, 16, 1, 8, HOLE).button(2, 1, 6, 'green', 7).mouse(13, 1, 4, 180);
+		b.fill(1, 1, 13, 17, 11, 13, DARK).fill(5, 1, 13, 7, 3, 13, AIR).gate(5, 1, 13, 7, 3, 13, 'green', 2).fill(12, 1, 13, 14, 3, 13, AIR).gate(12, 1, 13, 14, 3, 13, 'green', 2); // a mouse opens the way
+		b.fill(8, 1, 14, 10, 4, 14, WHITE).vent(15, 12, 17, [0, -1, 0]).fill(14, 0, 16, 16, 0, 18, WHITE).fill(1, 0, 21, 17, 0, 31, WATER).box(3, 1, 19).watcher(9, 1, 38, [0, 0, -1]); // bubbles, right into the watcher's eyes
+		b.button(16, 1, 41, 'moon').fill(1, 1, 45, 13, 3, 52, DARK).gate(1, 4, 45, 13, 11, 45, 'moon', 2, true).fill(14, 1, 45, 14, 11, 52, DARK).fill(15, 4, 45, 17, 11, 52, DARK).gate(15, 1, 45, 17, 3, 45, 'orange', 2).button(3, 4, 49, 'orange'); // up light, in heavy
+		b.start(6, 1, 8, FWD).start(11, 1, 8, FWD).exit(16, 1, 50, 0).exit(7, 4, 50, 1);
+		b.star(8, 1, 1).star(1, 1, 34).star(12, 4, 51);
+	} },
 ];
 
 const api = { SOLO, COOP };
