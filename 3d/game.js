@@ -134,7 +134,7 @@ const TEACH = {
 	watcher2: '<b>New: the watcher.</b> It zaps you in the purple light. Behind a box you carry (pick it up with {the Box button|X|E}) or behind your friend the purple stops, and you are safe',
 	behind: '<b>Watchers can\'t see behind them.</b> A box in the back knocks one over, and so does landing on its head',
 	sweeper: '<b>Watch out for the Sweeper!</b> It thinks you\'re trash, so don\'t let it touch you. It sweeps up portals it rolls through, too',
-	duel: 'Both {<b>Zap</b> buttons|<b>triggers</b>|<b>mouse buttons</b>} zap, and make portals on light walls. First to 5 wins',
+	duel: 'Both {<b>Zap</b> buttons|<b>triggers</b>|<b>mouse buttons</b>} zap, and make portals on light walls',
 	dazzle: '<b>Light blinds a watcher.</b> Shine it in its eyes, and don\'t step in the way of it',
 };
 const teachOf = k => mode && TEACH[k + 2] || TEACH[k]; // some things are worded differently for two
