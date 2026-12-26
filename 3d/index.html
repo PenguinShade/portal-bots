@@ -59,6 +59,7 @@
 	.rooms { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
 	.rooms i, .rooms em { font: 700 15px system-ui, sans-serif; height: 32px; line-height: 28px; border-radius: 9px; border: 2px solid var(--line); background: var(--ink); color: #cdd6e6; }
 	.rooms i.done { border-color: #51cf66; }
+	@media (max-height: 850px) { body:not(.touch) .card:not(.wide) { padding: 1.2vh 16px; } body:not(.touch) .card:not(.wide) svg { height: 7.5vh; margin-bottom: 2px; } .card:not(.wide) small { margin-bottom: .8vh; } body:not(.touch) .card:not(.wide) .rooms { gap: 3px 5px; } body:not(.touch) .card:not(.wide) .rooms i { height: 3.5vh; line-height: calc(3.5vh - 4px); font-size: min(15px, 2.2vh); border-radius: 7px; } } /* a chapter to a row, eight rows for one player: all of it fits on a small laptop */
 	.rooms i.pick { background: #8a7a3a; color: var(--ink); }
 	.card.sel .rooms i.pick { background: var(--sun); }
 	.line { font-size: clamp(13px, 2.1vh, 18px); font-weight: 600; text-align: center; min-height: 1.4em; }

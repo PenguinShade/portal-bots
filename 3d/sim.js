@@ -82,6 +82,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	const b = builder(def.size, def.shell); def.build(b);
 	const R = b.room, { W, H, D, grid } = R;
 	for (let x = 2; x < W - 1; x += 4) for (let y = 3; y < H; y++) for (let z = 2; z < D - 1; z += 4) if (grid[x + W * (y + H * z)] === DARK && grid[x + W * (y - 1 + H * z)] === AIR && grid[x + W * (y - 2 + H * z)] === AIR && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, k]) => grid[x + i + W * (y + H * (z + k))] !== AIR)) grid[x + W * (y + H * z)] = LAMP; // ceiling lamps, but not over a doorway
+	for (let i = 0; i < grid.length - W; i++) if (grid[i] === WATER && [WHITE, DARK, MIRROR].includes(grid[i + W])) grid[i] = DARK; // no water under a block, where it would show as a black gap
 	const OUT = 2.2, whole = () => S.players.filter(p => !p.out); // out: how long a robot that was shot stays in pieces before it is put back together at its start
 	const S = { R, def, W, H, D, grid, portals: {}, players: [], boxes: [], gates: [], buttons: [], receivers: [], beams: [], stars: [], events: [], on: {}, time: 0, shots: 0, got: 0, winT: 0, pings: [] };
 	S.duel = def.duel ? { score: [0, 0], to: def.duel, wait: WAIT, won: null } : null; S.balls = []; // a battle: the first robot with this many points wins
@@ -426,34 +427,36 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 	function holdPath(p, dist) { // where a held box belongs, and the portal the look goes through on the way there, if any
 		const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]);
 		if (d[1] < -.75) { const f = Math.hypot(d[0], d[2]) || 1; d[0] *= .66 / f; d[2] *= .66 / f; d[1] = -.75; } // not under your own feet
-		const low = [0, p.low ? -.2 : -.42, 0], wall = cast(e.p, d, dist + .4, hard), to = add(add(e.p, mul(d, dist)), low); // held low, so you can see over it
+		const far = p.hold && p.hold.side ? REACH + .6 : dist + .4; // a box on the other side of a portal stays in reach until it is on this side
+		const low = [0, p.low ? -.2 : -.42, 0], wall = cast(e.p, d, far, hard), to = add(add(e.p, mul(d, dist)), low); // held low, so you can see over it
 		if (wall.hit) for (const k in S.portals) {
 			const A = S.portals[k], B = linked(k); if (!A || !B || dot(d, A.n) >= 0) continue;
 			const t = dot(sub(A.c, e.p), A.n) / dot(d, A.n), at = sub(add(e.p, mul(d, t)), A.c);
-			if (t < 0 || t > dist + .4 || Math.abs(dot(at, A.r)) > PW || Math.abs(dot(at, A.up)) > PH) continue;
+			if (t < 0 || t > far || Math.abs(dot(at, A.r)) > PW || Math.abs(dot(at, A.up)) > PH) continue;
 			return { to, far: S.through(A, B, to), k };
 		}
 		return { to: add(add(e.p, mul(d, Math.min(dist, Math.max(.6, wall.t - .4)))), low), far: null, k: null };
 	}
 	S.near = p => { // the box this robot would pick up
 		const e = S.eyeState(p), d = qrot(e.q, [0, 0, -1]); let best = null, bd = 1e9;
-		const look = (o, dir, extra, left) => {
+		const look = (o, dir, B) => { // B: the portal this look comes out of. Then only what shows in its opening counts, and from there on
 			for (const b of S.boxes) {
 				if (b.held || b.pop > 0 || b.fixed) continue;
-				const to = sub(b.p, o), l = len(to), c = dot(to, dir) / (l || 1);
-				if (l > left + .4 || l < extra - .4 || c < .8) continue;
-				if (cast(o, norm(to), Math.max(0, l - .5), hard).t < l - .55) continue;
+				const to = sub(b.p, o), l = len(to), c = dot(to, dir) / (l || 1), way = norm(to); let near = 0;
+				if (l > REACH + .4 || c < .8) continue;
+				if (B) { near = dot(sub(B.c, o), B.n) / dot(way, B.n) + .01; const at = sub(add(o, mul(way, near)), B.c); if (!(near > 0) || Math.abs(dot(at, B.r)) > PW + .2 || Math.abs(dot(at, B.up)) > PH + .2) continue; }
+				if (cast(add(o, mul(way, near)), way, Math.max(0, l - near - .5), hard).t < l - near - .55) continue;
 				const score = l + (1 - c) * 6; if (score < bd) { bd = score; best = b; }
 			}
 		};
-		look(e.p, d, 0, REACH);
-		const hp = holdPath(p, REACH - .4);
-		if (!best && hp.k) { const A = S.portals[hp.k], B = linked(hp.k); look(S.through(A, B, e.p), S.throughDir(A, B, d), 0, REACH); }
+		look(e.p, d);
+		if (best) best.seen = null; const hp = holdPath(p, REACH - .4);
+		if (!best && hp.k) { const A = S.portals[hp.k], B = linked(hp.k); look(S.through(A, B, e.p), S.throughDir(A, B, d), B); if (best) best.seen = hp.k; }
 		return best;
 	};
 	function grab(p) {
 		if (p.hold) { drop(p); return; }
-		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = null; ev('grab', { p: best.p }); if (best.bomb) startBomb(); } else ev('no', { i: p.i });
+		const best = S.near(p); if (best) { p.hold = best; best.held = p; p.far = 0; best.side = best.seen; ev('grab', { p: best.p }); if (best.bomb) startBomb(); } else ev('no', { i: p.i });
 	}
 	const startBomb = () => { const B = S.bomb; if (B.on) return; B.on = true; ev('fuse', { p: B.box.p.slice(), left: B.all }); };
 	function stepBomb(dt) {
@@ -495,8 +498,8 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 			p.coyote -= dt;
 			if (m > .05) { const w = norm(wish), cur = p.v[0] * w[0] + p.v[2] * w[2], a = clamp(pace * m - cur, 0, AIR_ACC * dt); const most = Math.max(RUN, Math.hypot(p.v[0], p.v[2])); p.v[0] += w[0] * a; p.v[2] += w[2] * a; const now = Math.hypot(p.v[0], p.v[2]); if (now > most) { p.v[0] *= most / now; p.v[2] *= most / now; } } // steering in the air turns you, but never makes you faster: no speed out of leaning on a wall
 			else if (Math.hypot(p.v[0], p.v[2]) < RUN + .5) { const f = Math.exp(-dt * 3.5); p.v[0] *= f; p.v[2] *= f; } // stick let go: settle, unless flung
-			// Falling fast toward a floor portal: a gentle pull to the middle, so a loop stays a loop.
-			if (p.v[1] < -6) for (const k in S.portals) {
+			// Falling fast toward a floor portal: a gentle pull to the middle, so a loop stays a loop. What only flies over it goes on.
+			if (p.v[1] < -6 && Math.hypot(p.v[0], p.v[2]) < RUN + 2) for (const k in S.portals) {
 				const A = S.portals[k]; if (!linked(k) || A.n[1] < .5) continue;
 				const dx = A.c[0] - p.p[0], dz = A.c[2] - p.p[2], dy = p.p[1] - A.c[1];
 				if (dy > 0 && dy < 14 && Math.abs(dx) < 1.3 && Math.abs(dz) < 1.3) { const f = Math.min(1, dt * 7); p.v[0] += (dx * 4 - p.v[0]) * f; p.v[2] += (dz * 4 - p.v[2]) * f; }
@@ -558,7 +561,7 @@ function Sim(def, count, expert) { // expert: the Sweeper, a cleaning robot, com
 			const d = sub(A.c, b.p), u = dot(d, A.r), w = dot(d, A.up);
 			if (Math.abs(u) < PW + .1 && Math.abs(w) < PH + .1) { b.v[0] = d[0] * 6; b.v[2] = d[2] * 6; }
 		}
-		if (b.v[1] < -6) for (const k in S.portals) { // falling fast at a floor portal: the same gentle pull to the middle as a robot gets
+		if (b.v[1] < -6 && Math.hypot(b.v[0], b.v[2]) < RUN + 2) for (const k in S.portals) { // falling fast at a floor portal: the same gentle pull to the middle as a robot gets
 			const A = S.portals[k]; if (!linked(k) || A.n[1] < .5) continue;
 			const d = sub(A.c, b.p); if (d[1] < 0 && d[1] > -14 && Math.abs(d[0]) < 1.3 && Math.abs(d[2]) < 1.3) { const f = Math.min(1, dt * 7); b.v[0] += (d[0] * 4 - b.v[0]) * f; b.v[2] += (d[2] * 4 - b.v[2]) * f; }
 		}

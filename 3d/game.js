@@ -11,7 +11,7 @@ const save = () => store.set('settings', set);
 SND.music.on = set.music; SND.music.pick = set.songs; SND.music.volume = set.volume; TESS.on = set.voice;
 
 let screen = 'menu', mode = 0, room = 0, S = null, demo = null, time = 0, roomT = 0, sel = 0, rowSel = 0, from = 'menu', pads = [], pad0 = 0;
-const pick = SETS.map((s, i) => { const was = store.get('room-' + i, 0); if (i === 1 && typeof was === 'number') return 0; /* from before the 2 Players rooms got their new order */ const at = v.clamp(typeof was === 'string' ? s.findIndex(r => r.name === was) : was, 0, s.length - 1), fresh = s.findIndex(r => !store.get('best-' + i + '-' + r.name, null)); return !at && fresh > 0 ? fresh : at; }); // whoever finished every room there was starts at the first new one
+const pick = SETS.map((s, i) => { const was = store.get('room-' + i, 0); const at = Math.max(0, s.findIndex(r => r.name === was)) /* a number is from before the rooms got their new order */, fresh = s.findIndex(r => !store.get('best-' + i + '-' + r.name, null)); return !at && fresh > 0 ? fresh : at; }); // whoever finished every room there was starts at the first new one
 
 /* ---------- input ---------- */
 const keys = {}, prev = {}; let pressed = [], mouse = { x: 0, y: 0, one: false, two: false, held: {} }, ui = {};
@@ -145,7 +145,7 @@ function didIt(k, i) { if (!did[k][i]) { did[k][i] = true; store.set('did-' + k,
 const bot = (x, a, b) => `<g transform="translate(${x} 0)"><line x1="0" y1="14" x2="0" y2="4" stroke="#8d97ad" stroke-width="3"/><circle cy="5" r="5" fill="#ff922b"/><rect x="-23" y="14" width="46" height="60" rx="14" fill="${a}" stroke="${b}" stroke-width="4"/><circle cx="-9" cy="34" r="8" fill="#fff"/><circle cx="9" cy="34" r="8" fill="#fff"/><circle cx="-6" cy="35" r="3.6"/><circle cx="12" cy="35" r="3.6"/><path d="M-7 53a10 8 0 0 0 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
 const CARDS = [['1 Player', 'One robot, both portals', `<svg viewBox="-50 0 100 80">${bot(0, '#ffd43b', '#e8a700')}</svg>`], ['2 Players', 'Split screen. Two portals each.', `<svg viewBox="-70 0 140 80">${bot(-32, '#74c0fc', '#1c7ed6')}${bot(32, '#ffa8a8', '#e03131')}</svg>`], ['Battle', 'Blue against Red', `<svg viewBox="-92 0 184 80">${bot(-62, '#74c0fc', '#1c7ed6')}${bot(62, '#ffa8a8', '#e03131')}<path d="M6 12l-20 30h14l-8 26 24-34h-14z" fill="#ffd43b" stroke="#e8a700" stroke-width="3" stroke-linejoin="round"/></svg>`]];
 let leaf = {}; const LEAF = 20, leaves = i => TOUCH.on ? Math.max(1, Math.ceil((SETS[i].length - 1) / LEAF)) : 1, leafOf = (i, n) => Math.min(Math.floor(n / LEAF), leaves(i) - 1), onLeaf = i => leaf[i] ?? leafOf(i, pick[i]); // on a phone the rooms come 20 at a time, so their buttons stay big enough to tap. One room left over goes on the last page
-const PARTS = { together: 'working together', bomb: 'the bomb', clock: 'the clock button', bubbles: 'bubbles', moon: 'the moon', watcher: 'the watcher' }; // the chapters of the 2 Players rooms
+const PARTS = { portals: 'portals', tricks: 'new tricks', mouse: 'the wind-up mouse', together: 'working together', bomb: 'the bomb', clock: 'the clock button', bubbles: 'bubbles', moon: 'the moon', watcher: 'the watcher' }; // the chapters
 function drawMenu() {
 	$('star').innerHTML = `Star shop<b>★ ${purse()}</b>`; $('star').classList.toggle('on', canBuy());
 	$('expert').innerHTML = SWEEPER + (set.expert ? 'Expert mode is on: <span>the Sweeper chases you</span>' : 'Expert mode is off'); $('expert').classList.toggle('on', set.expert);
@@ -215,7 +215,7 @@ function begin() {
 }
 function goMenu() { TESS.hush(); if (S && S !== demo && screen !== 'shop') sel = mode; makeDemo(); show('menu'); drawMenu(); }
 function makeDemo() { // the room turning slowly behind the menu
-	demo = S = PB.Sim(SOLO[7], 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
+	demo = S = PB.Sim(SOLO.find(r => r.name === 'One thing after another'), 1); mode = 0; const p = S.players[0]; p.p = [10, 3.8, 7.5]; p.yaw = -2.2;
 	const put = (k, c, n, up) => { S.portals[k] = { k, c, n, up, r: v.cross(up, n), age: 1 }; }; put('b', [4.5, 4, 4], [0, 0, 1], [0, 1, 0]); put('r', [18, 5, 6.5], [-1, 0, 0], [0, 1, 0]); view.build(S);
 }
 function finishBattle() { // who won, and how many battles each has won so far on this device
@@ -226,7 +226,7 @@ function finish() {
 	if (S.duel) { finishBattle(); return; }
 	const def = SETS[mode][room], k = 'best-' + mode + '-' + def.name, old = store.get(k, null), t = Math.round(roomT), now = { d: S.shots, t, s: S.got }, clock = q => `${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`;
 	const best = old ? { d: Math.min(old.d, now.d), t: Math.min(old.t, t), s: Math.max(old.s, now.s) } : now; store.set(k, best);
-	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, room + 1); } else store.set('room-' + mode, 0);
+	const last = room === SETS[mode].length - 1; if (!last) { pick[mode] = room + 1; store.set('room-' + mode, SETS[mode][room + 1].name); } else store.set('room-' + mode, 0);
 	$('rtitle').textContent = last ? 'You finished every room!' : ['Home!', 'Nicely done!', 'That works!', 'Clever!'][room % 4];
 	$('rstats').innerHTML = `${S.shots} ${S.shots === 1 ? 'portal' : 'portals'} <em>best ${best.d}</em> &nbsp;·&nbsp; ${clock(t)} <em>best ${clock(best.t)}</em> &nbsp;·&nbsp; ${'★'.repeat(S.got)}${'☆'.repeat(S.stars.length - S.got)}`;
 	const more = best.s - (old ? old.s || 0 : 0); if (more > 0) $('rstats').innerHTML += `<br>+${more} ★ for the star shop: you have ${purse()}`; rich = more > 0 && canBuy();
@@ -246,8 +246,8 @@ function next() { if (room === SETS[mode].length - 1) { pick[mode] = 0; goMenu()
 /* ---------- the star shop ---------- */
 // Stars pay for things to wear, for each of the three robots: 1 Player's, Blue and Red. A star counts once, however often its room is played, and a thing you own fits all three.
 const LINE = 5, gear = Object.assign({ own: [], wear: [{}, {}, {}] }, store.get('gear', {})), WHO = [['1 Player', '#ffd43b', '#e8a700'], ['Blue', '#74c0fc', '#1c7ed6'], ['Red', '#ffa8a8', '#e03131']], icons = {};
-const GONE = ['Mouse post', 'Round trip', 'Message in a bubble', 'Photo finish', 'Red light, green light', 'Box launch']; // 2 Players rooms that are no longer in the game. Whoever found stars in them keeps those
-const purse = () => SETS.reduce((n, s, i) => [...s.map(r => r.name), ...i === 1 ? GONE : []].reduce((m, name) => m + ((store.get(`best-${i}-${name}`, null) || {}).s || 0), n), 0) - GOODS.reduce((n, g) => n + (gear.own.includes(g.id) ? g.price : 0), 0);
+const GONE = [['In line', 'Zigzag'], ['Mouse post', 'Round trip', 'Message in a bubble', 'Photo finish', 'Red light, green light', 'Box launch'], []]; // rooms for one and for two that are no longer in the game. Whoever found stars in them keeps those
+const purse = () => SETS.reduce((n, s, i) => [...s.map(r => r.name), ...GONE[i]].reduce((m, name) => m + ((store.get(`best-${i}-${name}`, null) || {}).s || 0), n), 0) - GOODS.reduce((n, g) => n + (gear.own.includes(g.id) ? g.price : 0), 0);
 const canBuy = () => GOODS.some(g => !gear.own.includes(g.id) && g.price <= purse());
 view.outfit = i => gear.wear[i];
 let who = 0, at = 0, rest = 0, shopFrom = 'menu', stage = { w: 1, h: 1 }, camX = 0; // who: which robot is trying things on. at: the thing picked. rest: seconds until the picked explosion goes off

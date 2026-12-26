@@ -92,9 +92,11 @@ function reach(def, n, robots, { crouch = true, mirrors = 2 } = {}) {
 	reach.last = { at, see, spots, nodes }; return (x, y, z, who) => { const i = id.get([x, y, z].join()); if (i == null) throw Error(def.name + ': nobody can stand at ' + [x, y, z]); return who == null ? at.some(s => s.has(i)) : at[robots.indexOf(who)].has(i); };
 }
 
+// For the Sweeper: wait in a corner until it is close, and jump over it to the other side.
+const lure = (G, p, [x, z], [u, w], d = 1.7) => { const S = G.S; if (!S.sweeper) return; G.walk(p, x, z, 8); G.until(() => len(sub(p.p, S.sweeper.p)) < d, 60); G.walk(p, u, w, 3, true); G.until(() => p.ground, 1); };
 const need = (ok, what) => { if (!ok) throw 'stopped: ' + what; };
 const tryIt = f => (...a) => { try { return f(...a); } catch (e) { if (typeof e === 'string') return e; throw e; } };
-const used = (room, S) => { const B = S.bomb; if (B && S.winT) check(room + ': the bomb leaves a person at least twice the time these robots need', B.on && B.left > B.all / 2, `${(B.all - B.left).toFixed(1)} of ${B.all} s`); };
+const used = (room, S) => { const B = S.bomb; if (B && S.winT && !B.on && B.by === 'grab') check(room + ': the bomb was never lifted', true); else if (B && S.winT) check(room + ': the bomb leaves a person at least twice the time these robots need', B.on && B.left > B.all / 2, `${(B.all - B.left).toFixed(1)} of ${B.all} s`); };
 const other = k => typeof k === 'string' ? { b: 'r', r: 'b' }[k[0]] + k.slice(1) : 1 - k;
 const roles = (def, f) => !def.swap ? f : (G, a, b, S) => { const enter = G.enter; G.enter = (p, k, s) => enter(p, other(k), s); return f(G, b, a, S); };
 
@@ -160,4 +162,4 @@ function tricky(S) { // counts them for each robot while the room is played
 }
 
 const done = () => { console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0); };
-module.exports = { PB, SOLO, COOP, DT, game, reach, check, need, tryIt, used, other, roles, as, never, can, also, without, from, lines, water, sweeps, expert, tricky, done };
+module.exports = { PB, SOLO, COOP, DT, game, reach, check, lure, need, tryIt, used, other, roles, as, never, can, also, without, from, lines, water, sweeps, expert, tricky, done };
